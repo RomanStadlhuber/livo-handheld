@@ -89,8 +89,19 @@ if(MAPPING_BENCHMARKING)
     src/mapping/benchmarking/TelemetryRecorder.cpp
     src/mapping/benchmarking/Instrumentation.cpp
     src/mapping/benchmarking/KeyframeProbe.cpp
+    src/mapping/benchmarking/LinearSystemExport.cpp
   )
   target_compile_definitions(mapping PUBLIC MAPPING_BENCHMARKING)
+
+  # libnpy v1.1.0, header-only without a CMakeLists.txt, only LinearSystemExport.cpp includes it
+  # NOTE: the first configure needs network access
+  include(FetchContent)
+  FetchContent_Declare(libnpy
+    GIT_REPOSITORY https://github.com/llohse/libnpy.git
+    GIT_TAG 75a8c032c1dcc97280fcc5509f8b9e289793f3d6
+  )
+  FetchContent_MakeAvailable(libnpy)
+  target_include_directories(mapping SYSTEM PRIVATE ${libnpy_SOURCE_DIR}/include)
 
   # regenerate the git info header on every build (no OUTPUT, so the target always runs),
   # git is deliberately not run at configure time as that step is cached

@@ -79,6 +79,14 @@ namespace mapping
         /// @brief A relay to `ISAM2::getFixedVariables()`: the keys that iSAM2 never relinearizes again.
         const gtsam::KeySet &getFixedVariables() const { return smoother_.getISAM2().getFixedVariables(); }
 
+        /// @brief A relay to `IncrementalFixedLagSmoother::getLinearizationPoint()` (benchmark build only):
+        /// the values where iSAM2 linearized each variable.
+        const gtsam::Values &getLinearizationPoint() const { return smoother_.getLinearizationPoint(); }
+
+        /// @brief A relay to `IncrementalFixedLagSmoother::getDelta()` (benchmark build only):
+        /// the current offset of the solver from the linearization point.
+        const gtsam::VectorValues &getDelta() const { return smoother_.getDelta(); }
+
         /// @brief The LiDAR factors that the last `updateAndOptimizeGraph` call received (benchmark build only).
         /// @details A copy of the `newAndUpdatedFactors` argument, before the IMU factor and the priors join it.
         const gtsam::NonlinearFactorGraph &getLastNewFactors() const { return lastNewFactors_; }
