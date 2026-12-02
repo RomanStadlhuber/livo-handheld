@@ -29,8 +29,12 @@ namespace mapping
         ///   the snapshot failed) and the post-update columns, and
         ///   pushes the row into the telemetry queue of the system,
         ///   see `MappingSystem::takeTelemetry()`. Never throws.
+        ///   If `MappingSystem::setLinearSystemsDir()` set a folder and the smoother update of this keyframe ran,
+        ///   it also exports the linearized system, see `exportLinearSystem`. This does not depend on the snapshot.
+        ///   A failed export is logged and counted, the SLAM run continues.
         ///
-        /// Reads the private members of `MappingSystem` as a friend, const access only.
+        /// Reads the private members of `MappingSystem` as a friend. It only writes the telemetry queue and the
+        /// export counters, the SLAM state is const access only.
         class KeyframeProbe
         {
         public:

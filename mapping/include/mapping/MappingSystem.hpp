@@ -20,6 +20,8 @@
 #include <memory>
 #ifdef MAPPING_BENCHMARKING
 #include <mapping/benchmarking/KeyframeTelemetry.hpp>
+#include <mapping/benchmarking/LinearSystemExport.hpp>
+#include <string>
 #include <vector>
 #endif
 
@@ -111,6 +113,16 @@ namespace mapping
 #ifdef MAPPING_BENCHMARKING
         /// @brief Drain the keyframe telemetry rows recorded since the last call (benchmark build only).
         std::vector<benchmarking::KeyframeTelemetry> takeTelemetry();
+
+        /// @brief Export the linearized system of each smoother update into this folder (benchmark build only).
+        /// @details Off by default (empty). See `benchmarking::exportLinearSystem`.
+        void setLinearSystemsDir(const std::string &dir) { linearSystemsDir_ = dir; }
+
+        /// @brief Number of exported and failed keyframes of the linear system export (benchmark build only).
+        const benchmarking::LinearSystemExportStats &getLinearSystemExportStats() const
+        {
+            return linearSystemExportStats_;
+        }
 #endif
 
     private:
@@ -179,6 +191,10 @@ namespace mapping
 #ifdef MAPPING_BENCHMARKING
         /// @brief Finished keyframe telemetry rows, filled by `KeyframeProbe`, drained by `takeTelemetry()`.
         std::vector<benchmarking::KeyframeTelemetry> telemetryQueue_;
+        /// @brief Output folder of the linear system export, read by `KeyframeProbe`. Empty: export is off.
+        std::string linearSystemsDir_;
+        /// @brief Counters of the linear system export, updated by `KeyframeProbe`.
+        benchmarking::LinearSystemExportStats linearSystemExportStats_;
 #endif
     };
 

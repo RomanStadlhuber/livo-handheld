@@ -3,6 +3,7 @@
 #include <mapping/MappingSystem.hpp>
 #include <mapping/benchmarking/Instrumentation.hpp>
 #include <mapping/benchmarking/KeyframeProbe.hpp>
+#include <mapping/benchmarking/LinearSystemExport.hpp>
 #include <mapping/logging.hpp>
 
 #include <exception>
@@ -73,12 +74,23 @@ namespace mapping
             // the previous keyframe, so the collect step is skipped and the marginalization columns stay nan.
             // The collect step is also skipped when the snapshot step failed.
             const auto &lastUpdate = system_.smoother_.getLastUpdateKeyframe();
-            if (!row_.lost_tracking && lastUpdate && *lastUpdate == *row_.kf && marginalizationValid_)
+            const bool updateRan = !row_.lost_tracking && lastUpdate && *lastUpdate == *row_.kf;
+            if (updateRan && marginalizationValid_)
                 runStep("marginalization", *row_.kf,
                         [&] {
                             instrumentation::collectMarginalization(row_, marginalization_, system_.featureManager_,
                                                                     system_.smoother_);
                         });
+            if (updateRan && !system_.linearSystemsDir_.empty())
+            {
+                const bool exported =
+                    runStep("linear system export", *row_.kf,
+                            [&] {
+                                exportLinearSystem(system_.linearSystemsDir_, static_cast<uint32_t>(*row_.kf), states,
+                                                   system_.smoother_);
+                            });
+                ++(exported ? system_.linearSystemExportStats_.exported : system_.linearSystemExportStats_.failed);
+            }
             instrumentation::collect(row_, imuPropagated_, states, system_.featureManager_, system_.smoother_);
             try
             {

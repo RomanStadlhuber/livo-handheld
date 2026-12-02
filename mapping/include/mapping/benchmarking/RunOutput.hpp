@@ -6,6 +6,7 @@
 #define MAPPING_BENCHMARKING_RUNOUTPUT_HPP_
 
 #include <mapping/Config.hpp>
+#include <mapping/benchmarking/LinearSystemExport.hpp>
 #include <mapping/benchmarking/TelemetryRecorder.hpp>
 #include <mapping/benchmarking/TrajectoryRecorder.hpp>
 
@@ -36,6 +37,9 @@ namespace mapping
         size_t msgsLidar = 0;
         size_t scansSkipped = 0;
         size_t keyframes = 0;
+        /// @brief Whether the linear system export was on (`--export-linear-systems`).
+        bool exportLinearSystems = false;
+        benchmarking::LinearSystemExportStats linearSystems;
     };
 
     /// @ingroup benchmarking

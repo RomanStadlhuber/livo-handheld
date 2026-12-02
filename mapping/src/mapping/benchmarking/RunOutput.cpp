@@ -67,7 +67,11 @@ namespace mapping
                  << "  msgs_lidar: " << info.msgsLidar << '\n'
                  << "  scans_skipped: " << info.scansSkipped << '\n'
                  << "  keyframes: " << info.keyframes << '\n'
-                 << "  keyframes_written: " << keyframesWritten << '\n';
+                 << "  keyframes_written: " << keyframesWritten << '\n'
+                 << "linear_systems:\n"
+                 << "  export: " << (info.exportLinearSystems ? "true" : "false") << '\n'
+                 << "  exported: " << info.linearSystems.exported << '\n'
+                 << "  failed: " << info.linearSystems.failed << '\n';
             file.flush();
             return file.good();
         }

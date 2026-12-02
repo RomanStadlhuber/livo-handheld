@@ -16,6 +16,7 @@
 // Mapping
 #include <mapping/MappingSystem.hpp>
 #ifdef MAPPING_BENCHMARKING
+#include <mapping/benchmarking/LinearSystemExport.hpp>
 #include <mapping/benchmarking/RunOutput.hpp>
 #include <mapping/benchmarking/TelemetryRecorder.hpp>
 #include <mapping/benchmarking/TrajectoryRecorder.hpp>
@@ -543,6 +544,9 @@ struct BagOptions
     double scalingImu = 9.81;
     /// @brief If set, write trajectory, config copy and run metadata into this directory (benchmarking builds only).
     std::string outputDir;
+    /// @brief Export the linearized system of each smoother update into `<outputDir>/linear_systems`
+    /// (benchmarking builds only).
+    bool exportLinearSystems = false;
     /// @brief Config path as given on the command line, recorded in the run metadata.
     std::string configPath;
 };
@@ -559,6 +563,7 @@ struct BagRecorder
 {
     mapping::TrajectoryRecorder trajectory;
     mapping::benchmarking::TelemetryRecorder telemetry;
+    mapping::benchmarking::LinearSystemExportStats linearSystems;
 };
 #else
 struct BagRecorder
@@ -655,6 +660,10 @@ int processBag(const BagOptions &options, const mapping::MappingConfig &config, 
     std::cout << "LiDAR topic: " << metaLidar->name << " (" << metaLidar->type << ")" << std::endl;
 
     mapping::MappingSystem slam(config);
+#ifdef MAPPING_BENCHMARKING
+    if (options.exportLinearSystems)
+        slam.setLinearSystemsDir(options.outputDir + "/linear_systems");
+#endif
     std::cout << "bundle adjustment: " << (config.bundle_adjustment.enabled ? "enabled" : "disabled") << std::endl;
 
     rclcpp::Serialization<sensor_msgs::msg::Imu> serializationImu;
@@ -754,6 +763,9 @@ int processBag(const BagOptions &options, const mapping::MappingConfig &config, 
     // also after an error: the probe of an aborted keyframe still queues its row
     if (recordEnabled)
         recordTelemetry();
+#ifdef MAPPING_BENCHMARKING
+    recorder.linearSystems = slam.getLinearSystemExportStats();
+#endif
 
     const double wallSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - tWallStart).count();
     std::cout << (failed                 ? "Aborted"
@@ -809,6 +821,8 @@ int runFromBag(const BagOptions &options, const mapping::MappingConfig &config)
         info.msgsLidar = stats.numLidarMsgs;
         info.scansSkipped = stats.numSkippedLidarMsgs;
         info.keyframes = stats.numKeyframes;
+        info.exportLinearSystems = options.exportLinearSystems;
+        info.linearSystems = recorder.linearSystems;
         std::string error;
         if (mapping::writeRunOutput(options.outputDir, recorder.trajectory, recorder.telemetry, config, info, error))
             std::cout << "Wrote " << recorder.trajectory.size() << " keyframe poses, " << recorder.telemetry.size()
@@ -842,6 +856,10 @@ void printUsage(const char *argv0)
               << "                          (loaded config) and run.yaml into <dir>.\n"
               << "                          Fails if <dir> is not empty.\n"
               << "                          Needs a build with -DMAPPING_BENCHMARKING=ON (default: off)\n"
+              << "  --export-linear-systems write the linearized system of each smoother update into\n"
+              << "                          <dir>/linear_systems/. Takes no value. Needs --bag and --output-dir,\n"
+              << "                          and a config without temporal and extrinsic calibration.\n"
+              << "                          Needs a build with -DMAPPING_BENCHMARKING=ON (default: off)\n"
               << "  -h, --help              show this message" << std::endl;
 }
 
@@ -862,6 +880,11 @@ int main(int argc, char **argv)
             printUsage(argv[0]);
             rclcpp::shutdown();
             return 0;
+        }
+        if (arg == "--export-linear-systems") // takes no value
+        {
+            bagOptions.exportLinearSystems = true;
+            continue;
         }
         const bool takesValue = arg == "--config" || arg == "--bag" || arg == "--topic-imu" || arg == "--topic-lidar" ||
                                 arg == "--scaling-imu" || arg == "--output-dir";
@@ -924,6 +947,23 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    if (bagOptions.exportLinearSystems)
+    {
+        std::string error;
+#ifdef MAPPING_BENCHMARKING
+        if (!use_bag || bagOptions.outputDir.empty())
+            error = "--export-linear-systems requires --bag and --output-dir";
+#else
+        error = "--export-linear-systems requires a build with -DMAPPING_BENCHMARKING=ON";
+#endif
+        if (!error.empty())
+        {
+            std::cerr << "Error: " << error << std::endl;
+            rclcpp::shutdown();
+            return 1;
+        }
+    }
+
     if (!use_bag && bagOnlyOptionGiven)
         std::cerr << "Warning: --topic-imu, --topic-lidar, --scaling-imu and --output-dir only apply to --bag "
                      "mode, the ROS node uses the ROS parameters topic_imu, topic_lidar and scaling_imu"
@@ -957,6 +997,15 @@ int main(int argc, char **argv)
         }
 #endif
         mapping::MappingConfig config = loadConfig(config_path);
+        // the layout of the exported systems has no calibration variables
+        if (bagOptions.exportLinearSystems &&
+            (config.extrinsics.temporal_calibration_enabled || config.extrinsics.extrinsic_calibration_enabled))
+        {
+            std::cerr << "Error: --export-linear-systems does not support temporal or extrinsic calibration"
+                      << std::endl;
+            rclcpp::shutdown();
+            return 1;
+        }
         exitCode = runFromBag(bagOptions, config);
     }
     else
