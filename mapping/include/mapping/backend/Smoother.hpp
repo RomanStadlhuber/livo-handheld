@@ -19,6 +19,7 @@
 #include <tbb/task_arena.h>
 
 #include <iostream>
+#include <limits>
 #include <optional>
 
 namespace mapping
@@ -78,6 +79,14 @@ namespace mapping
         /// @brief A relay to `ISAM2::getFixedVariables()`: the keys that iSAM2 never relinearizes again.
         const gtsam::KeySet &getFixedVariables() const { return smoother_.getISAM2().getFixedVariables(); }
 
+        /// @brief A relay to `IncrementalFixedLagSmoother::getLinearizationPoint()` (benchmark build only):
+        /// the values where iSAM2 linearized each variable.
+        const gtsam::Values &getLinearizationPoint() const { return smoother_.getLinearizationPoint(); }
+
+        /// @brief A relay to `IncrementalFixedLagSmoother::getDelta()` (benchmark build only):
+        /// the current offset of the solver from the linearization point.
+        const gtsam::VectorValues &getDelta() const { return smoother_.getDelta(); }
+
         /// @brief The LiDAR factors that the last `updateAndOptimizeGraph` call received (benchmark build only).
         /// @details A copy of the `newAndUpdatedFactors` argument, before the IMU factor and the priors join it.
         const gtsam::NonlinearFactorGraph &getLastNewFactors() const { return lastNewFactors_; }
@@ -88,6 +97,9 @@ namespace mapping
         /// @brief The keyframe of the last `updateAndOptimizeGraph` call (benchmark build only).
         /// @details Empty before the first call and after `reset`. Tells if the copies above belong to a keyframe.
         const std::optional<uint32_t> &getLastUpdateKeyframe() const { return lastUpdateKeyframe_; }
+
+        /// @brief Wall time of the last `updateAndOptimizeGraph` call `[s]`: all iSAM2 updates and the estimate.
+        double getLastUpdateSeconds() const { return lastUpdateSeconds_; }
 #endif
 
     private:
@@ -115,6 +127,7 @@ namespace mapping
         gtsam::NonlinearFactorGraph lastNewFactors_;
         gtsam::FactorIndices lastFactorsToRemove_;
         std::optional<uint32_t> lastUpdateKeyframe_;
+        double lastUpdateSeconds_ = std::numeric_limits<double>::quiet_NaN();
 #endif
     };
 } // namespace mapping

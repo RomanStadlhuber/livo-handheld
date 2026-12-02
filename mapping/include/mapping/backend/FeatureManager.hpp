@@ -193,6 +193,9 @@ namespace mapping
 #endif
 
     private:
+        /// @brief Erase a cluster and all its bookkeeping (not its factor in the smoother).
+        void eraseCluster(const ClusterId &clusterId);
+
         boost::optional<gtsam::Key> dtKey_;
         boost::optional<gtsam::Key> extrinsicKey_;
         /// @brief Mapping from Cluster ID to associated factor in the graph

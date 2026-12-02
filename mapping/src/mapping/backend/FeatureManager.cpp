@@ -124,17 +124,20 @@ namespace mapping
                 clustersToErase.insert(clusterId);
 
         for (const auto &clusterId : clustersToErase)
-        {
-            clusters_.erase(clusterId);
-            clusterStates_.erase(clusterId);
-            clusterCenters_.erase(clusterId);
-            clusterNormals_.erase(clusterId);
-            clusterPlaneThickness_.erase(clusterId);
-            clusterSigmas_.erase(clusterId);
-            clusterPlaneThicknessHistory_.erase(clusterId);
-            clusterFactorIdxMap_.erase(clusterId);
-        }
+            eraseCluster(clusterId);
         LOG(INFO, "Pruned " << clustersToErase.size() << " clusters, " << clusters_.size() << " clusters remain");
+    }
+
+    void FeatureManager::eraseCluster(const ClusterId &clusterId)
+    {
+        clusters_.erase(clusterId);
+        clusterStates_.erase(clusterId);
+        clusterCenters_.erase(clusterId);
+        clusterNormals_.erase(clusterId);
+        clusterPlaneThickness_.erase(clusterId);
+        clusterSigmas_.erase(clusterId);
+        clusterPlaneThicknessHistory_.erase(clusterId);
+        clusterFactorIdxMap_.erase(clusterId);
     }
 
     void FeatureManager::addPointToCluster(const ClusterId &clusterId, const SubmapIdxPointIdx &pointIdx,

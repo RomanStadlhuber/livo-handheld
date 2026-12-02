@@ -1,6 +1,7 @@
 evo>=1.28
 pandas>=2.0
 matplotlib>=3.7
-numpy>=1.24
+numpy>=1.24,<2
 pyyaml>=6.0
 rosbags>=0.10
+gtsam==4.2a9
