@@ -33,16 +33,26 @@ namespace mapping
             using RowMajorMatrix = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
             using RowMajorMatrix4 = Eigen::Matrix<double, 4, 4, Eigen::RowMajor>;
 
-            constexpr std::size_t kNumGroups = 3;
+            /// @brief Group of a factor, also its index in the first axis of `H.npy` and `eta.npy`.
+            /// @details Add a new group before `Count`. The analysis script reads the groups by index.
+            enum class FactorGroup : std::size_t
+            {
+                Lidar = 0, ///< `PointToPlaneFactor`
+                Imu = 1,   ///< `CombinedImuFactor`
+                Other = 2, ///< all other factors, e.g. priors
+                Count      ///< number of groups
+            };
+
+            constexpr std::size_t kNumGroups = static_cast<std::size_t>(FactorGroup::Count);
 
             /// @brief Group of a factor: LiDAR, IMU, prior/other.
-            std::size_t groupOf(const gtsam::NonlinearFactor &factor)
+            FactorGroup groupOf(const gtsam::NonlinearFactor &factor)
             {
                 if (dynamic_cast<const PointToPlaneFactor *>(&factor))
-                    return 0;
+                    return FactorGroup::Lidar;
                 if (dynamic_cast<const gtsam::CombinedImuFactor *>(&factor))
-                    return 1;
-                return 2;
+                    return FactorGroup::Imu;
+                return FactorGroup::Other;
             }
 
             /// @brief Position of one variable in the stacked system.
@@ -169,7 +179,7 @@ namespace mapping
                 const gtsam::GaussianFactor::shared_ptr linearized = factor->linearize(theta);
                 if (!linearized)
                     throw std::runtime_error("a factor has no linearization");
-                const std::size_t group = groupOf(*factor);
+                const auto group = static_cast<std::size_t>(groupOf(*factor));
                 addFactor(*linearized, layout,
                           Eigen::Map<RowMajorMatrix>(dataH.data() + group * N * N, layout.size, layout.size),
                           Eigen::Map<Eigen::VectorXd>(dataEta.data() + group * N, layout.size));

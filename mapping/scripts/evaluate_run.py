@@ -19,7 +19,7 @@ Two matches:
 - evo matches estimate to ground truth by nearest timestamp (`--t-max-diff`)
 - each error is joined to its telemetry row on `t` (exact, both files write the same value)
 
-Runs from the venv in `mapping/scripts/.venv`, see `mapping/DEVELOPMENT.md`. Imports no ROS packages.
+Runs from the venv in `mapping/scripts/.venv`, see `mapping/AGENTS.md`. Imports no ROS packages.
 """
 
 from __future__ import annotations

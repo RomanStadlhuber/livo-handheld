@@ -21,7 +21,7 @@ Directions:
 The ground truth is only used to check the rest windows, not for the directions.
 
 Writes `<run dir>/eval/linear_systems.csv` (one row per update and direction) and prints the summary tables.
-Runs from the venv in `mapping/scripts/.venv`, see `mapping/DEVELOPMENT.md`. Imports no ROS packages.
+Runs from the venv in `mapping/scripts/.venv`, see `mapping/AGENTS.md`. Imports no ROS packages.
 """
 
 from __future__ import annotations
