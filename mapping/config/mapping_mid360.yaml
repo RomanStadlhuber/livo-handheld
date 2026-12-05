@@ -82,7 +82,7 @@ bundle_adjustment:
   submap_min_distance: 1.0      # [m], min travel from last accepted submap
   submap_min_angle: 0.4       # [rad], min rotation from last accepted submap
   # IMPORTANT: should be larger than frontend voxel size!!
-  icp_max_correspondence_distance: 1.5  # [m]
+  icp_voxel_correpsondence_factor: 1.5  # [m]
   icp_iterations: 3
   refinement_voxel_size: 0.2    # [m]
   loop_closure_search_radius: 15.0  # [m], max centroid distance for non-sequential loop closure

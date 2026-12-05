@@ -25,6 +25,8 @@
 #include <vector>
 #include <limits>
 #include <semaphore.h>
+// system state is needed to obtain the current voxel size
+#include <mapping/States.hpp>
 
 namespace mapping
 {
@@ -37,7 +39,7 @@ namespace mapping
     class BundleAdjustment
     {
     public:
-        explicit BundleAdjustment(const MappingConfig &config);
+        explicit BundleAdjustment(const MappingConfig &config, States &states);
         ~BundleAdjustment();
 
         void startOptimizationWorker();
@@ -92,6 +94,13 @@ namespace mapping
         void freezeSubmap(PendingSubmap &submap);
 
         MappingConfig config_;
+        /// @brief State of the MappingSystem, used to obtain the current voxel size.
+        /// @details ICP correspondence distance should be a multiple of the currently configured
+        /// voxel size such as to be adaptive to the dimensions of the surrounding environment.
+        ///
+        /// I.e. when the `AdaptiveVoxelizer` changes the states voxel size, the BA system should
+        /// keep using a multiple of this dynamic config instead of a static value.
+        States &states_;
 
         std::thread optimizationThread_;
         std::atomic<bool> shutdown_{false};

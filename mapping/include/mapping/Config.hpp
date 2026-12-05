@@ -456,7 +456,7 @@ namespace mapping
         bool enabled = false;
         double submap_min_distance = 5.0; // [m], min travel from last accepted submap before accepting a new one
         double submap_min_angle = 0.785;  // [rad], min rotation (~45 deg) from last accepted submap
-        double icp_max_correspondence_distance = 1.5;     // [m], for pairwise ICP alignment
+        double icp_voxel_correpsondence_factor = 1.5;     // multiplier factor on system voxel size
         int icp_iterations = 50;                          // max iterations for ICP convergence
         double refinement_voxel_size = 0.2;               // [m], voxel size applied to each accepted submap
         double loop_closure_search_radius = 15.0;         // [m], max pose distance for non-sequential loop closure
@@ -474,7 +474,7 @@ namespace mapping
         field(config.enabled, "enabled");
         field(config.submap_min_distance, "submap_min_distance", "m");
         field(config.submap_min_angle, "submap_min_angle", "rad");
-        field(config.icp_max_correspondence_distance, "icp_max_correspondence_distance", "m");
+        field(config.icp_voxel_correpsondence_factor, "icp_voxel_correpsondence_factor");
         field(config.icp_iterations, "icp_iterations");
         field(config.refinement_voxel_size, "refinement_voxel_size", "m");
         field(config.loop_closure_search_radius, "loop_closure_search_radius", "m");
@@ -485,7 +485,7 @@ namespace mapping
         field(config.scan_to_map_registration, "scan_to_map_registration");
         check(config.submap_min_distance, GT, 0.0, "submap_min_distance");
         check(config.submap_min_angle, GT, 0.0, "submap_min_angle");
-        check(config.icp_max_correspondence_distance, GT, 0.0, "icp_max_correspondence_distance");
+        check(config.icp_voxel_correpsondence_factor, GT, 0.0, "icp_voxel_correpsondence_factor");
         check(config.icp_iterations, GT, 0, "icp_iterations");
         check(config.refinement_voxel_size, GT, 0.0, "refinement_voxel_size");
         check(config.loop_closure_search_radius, GT, 0.0, "loop_closure_search_radius");

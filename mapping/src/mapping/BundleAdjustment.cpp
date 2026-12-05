@@ -28,7 +28,7 @@ namespace mapping
 
     } // namespace
 
-    BundleAdjustment::BundleAdjustment(const MappingConfig &config) : config_(config)
+    BundleAdjustment::BundleAdjustment(const MappingConfig &config, States &states) : config_(config), states_(states)
     {
         sem_init(&workSemaphore_, 0, 0);
 
@@ -274,7 +274,7 @@ namespace mapping
 
         const open3d::pipelines::registration::ICPConvergenceCriteria icpCriteria{
             1e-4, 1e-4, config_.bundle_adjustment.icp_iterations};
-        const double icpMaxDist = config_.bundle_adjustment.icp_max_correspondence_distance;
+        const double icpMaxDist = config_.bundle_adjustment.icp_voxel_correpsondence_factor * states_.getVoxelSize();
         const double loopRadius = config_.bundle_adjustment.loop_closure_search_radius;
         const double minFitness = config_.bundle_adjustment.loop_closure_min_fitness;
 

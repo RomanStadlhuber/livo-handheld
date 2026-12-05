@@ -96,18 +96,17 @@ intrinsics:
       - -0.00185591
 
 bundle_adjustment:
-  enabled: false # run the BA thread & scan-to-map registration (default false)
-  submap_min_distance: 0.6      # [m], min travel from last accepted submap
-  submap_min_angle: 0.25       # [rad], min rotation from last accepted submap
-  # IMPORTANT: should be larger than frontend voxel size!!
-  icp_max_correspondence_distance: 1.0  # [m]
-  icp_iterations: 6
+  enabled: true # run the BA thread & scan-to-map registration (default false)
+  submap_min_distance: 1.0      # [m], min travel from last accepted submap
+  submap_min_angle: 0.4       # [rad], min rotation from last accepted submap
+  icp_voxel_correpsondence_factor: 1.5  # [m]
+  icp_iterations: 3
   refinement_voxel_size: 0.2    # [m]
-  loop_closure_search_radius: 15.0  # [m], max centroid distance for non-sequential loop closure
+  loop_closure_search_radius: 5.0  # [m], max centroid distance for non-sequential loop closure
   loop_closure_min_fitness: 0.6
   convergence_pose_delta_translation: 0.02 # [m]
   convergence_pose_delta_rotation: 0.01    # [rad]
-  max_align_iterations: 20
+  max_align_iterations: 5
   scan_to_map_registration:
     aabb_inflation_margin: 0.25  # [m], compensates for odometry drift at submap boundaries
     max_candidates: 5

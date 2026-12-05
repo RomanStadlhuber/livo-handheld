@@ -34,7 +34,7 @@ namespace mapping
         bundleAdjustment_.reset();
         if (config_.bundle_adjustment.enabled)
         {
-            bundleAdjustment_ = std::make_unique<BundleAdjustment>(config_);
+            bundleAdjustment_ = std::make_unique<BundleAdjustment>(config_, states_);
             bundleAdjustment_->startOptimizationWorker();
             scanToMapFrontend_ = ScanToMapFrontend{*bundleAdjustment_, config_};
         }
