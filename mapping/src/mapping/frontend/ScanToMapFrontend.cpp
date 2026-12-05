@@ -127,9 +127,9 @@ namespace mapping
         return IcpOutcome{world_T_imu_icp, std::move(pcdScanTensor), result};
     }
 
-    std::optional<gtsam::NonlinearFactor::shared_ptr>
-    ScanToMapFrontend::registerScanToMap(const open3d::geometry::PointCloud &pcdScan, const gtsam::Pose3 &world_T_imu,
-                                         const States &states, uint32_t idxKeyframe)
+    std::optional<ScanToMapStamped> ScanToMapFrontend::registerScanToMap(const open3d::geometry::PointCloud &pcdScan,
+                                                                         const gtsam::Pose3 &world_T_imu,
+                                                                         const States &states, const double &tScan)
     {
         const auto &cfg = config_.bundle_adjustment.scan_to_map_registration;
 
@@ -160,8 +160,7 @@ namespace mapping
                                        << "  rpy=[" << icpOut->world_T_imu.rotation().rpy().transpose() << "]"));
         LOG_MULTI(DEBUG, "information matrix", STREAM(icpInformation.format(MTX_FMT)));
 
-        const auto noiseModel = gtsam::noiseModel::Gaussian::Information(icpInformation);
-        return boost::make_shared<gtsam::PriorFactor<gtsam::Pose3>>(X(idxKeyframe), icpOut->world_T_imu, noiseModel);
+        return std::make_optional<ScanToMapStamped>({tScan, world_T_imu, icpInformation});
     }
 
     std::optional<gtsam::NavState> ScanToMapFrontend::estimateRecoveryState(const open3d::geometry::PointCloud &pcdScan,

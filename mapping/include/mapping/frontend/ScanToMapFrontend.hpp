@@ -17,6 +17,7 @@
 #include <gtsam/geometry/Pose3.h>
 #include <gtsam/navigation/NavState.h>
 #include <gtsam/nonlinear/NonlinearFactor.h>
+#include <gtsam/slam/BetweenFactor.h>
 
 #include <optional>
 
@@ -42,10 +43,10 @@ namespace mapping
         /// @param world_T_imu predicted IMU pose in world frame
         /// @param states current system state, used to read the IMU-to-LiDAR extrinsic
         /// @param idxKeyframe keyframe index for the returned prior factor
-        /// @return PriorFactor on X(idxKeyframe) if ICP fitness meets threshold, nullopt otherwise
-        std::optional<gtsam::NonlinearFactor::shared_ptr> registerScanToMap(const open3d::geometry::PointCloud &pcdScan,
-                                                                            const gtsam::Pose3 &world_T_imu,
-                                                                            const States &states, uint32_t idxKeyframe);
+        /// @return Prior `{timestamp, pose, informationMatrix}` if ICP fitness meets threshold, nullopt otherwise.
+        std::optional<ScanToMapStamped> registerScanToMap(const open3d::geometry::PointCloud &pcdScan,
+                                                          const gtsam::Pose3 &world_T_imu, const States &states,
+                                                          const double &tScan);
 
         /// @brief Estimate the full navigation state for system recovery via scan-to-map ICP.
         /// @details On success, the velocity is recovered by rotating the predicted world-frame
