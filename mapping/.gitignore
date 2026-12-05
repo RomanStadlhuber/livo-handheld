@@ -1,6 +1,9 @@
 # Doxygen generated output
 docs/output/
 
+# LSP configuration
+compile_commands.json
+
 # Override parent gitignore *.dox exclusion — we want to track our group definitions
 !docs/*.dox
 
