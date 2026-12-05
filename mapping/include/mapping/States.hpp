@@ -127,9 +127,6 @@ namespace mapping
         void setVoxelSize(const double &voxelSize) { lidarFrontendVoxelSize_ = voxelSize; };
         double getVoxelSize() const { return lidarFrontendVoxelSize_; };
 
-        /// @brief Used to compute a BetweenFactor constraint on consecutive `gtsam::NavState`s.
-        std::optional<ScanToMapStamped> lastKeyframeScanToMapStamped_;
-
     private:
         /// @brief SYsetm lifecycle state
         SystemState systemState_ = SystemState::Initializing;

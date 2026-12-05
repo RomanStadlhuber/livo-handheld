@@ -111,13 +111,6 @@ namespace mapping
         double timestamp;
     };
 
-    /// @brief Timestapmed result of `registerScanToMap`, `(pose, infoMatrix)`.
-    struct ScanToMapStamped
-    {
-        double timestamp;
-        gtsam::Pose3 pose;
-        Eigen::Matrix6d info;
-    };
     /// @brief Shorthand wrapped representation for a tracked cluster.
     /// **only** used for external visualization and debugging.
     struct PointCluster

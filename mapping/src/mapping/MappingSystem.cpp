@@ -1,7 +1,6 @@
 /// @file
 /// @ingroup system
 #include <algorithm>
-#include <gtsam/linear/NoiseModel.h>
 #include <mapping/MappingSystem.hpp>
 #include <mapping/helpers.hpp>
 #include <mapping/logging.hpp>
@@ -334,6 +333,11 @@ namespace mapping
             return;
         }
 
+        const auto registrationPrior =
+            bundleAdjustment_ ? scanToMapFrontend_.registerScanToMap(
+                                    *ptrScanBodyFrame, states_.getCurrentState().pose(), states_, idxKeyframe)
+                              : std::nullopt;
+
         /* Build factors and optimize. The feature manager accumulates marginalization factors
          * from the prior marginalization step and combines them with newly created/updated
          * tracking factors. std::exchange is used internally to clear the factor buffers.
@@ -348,45 +352,8 @@ namespace mapping
             // modifies featureManager_: erases clusters marked as Pruned
             featureManager_.pruneClusters(idxKeyframe);
 
-        // --- build constraints from scan to map registration ---
-        const std::optional<ScanToMapStamped> regOut =
-            bundleAdjustment_ ? scanToMapFrontend_.registerScanToMap(
-                                    *ptrScanBodyFrame, states_.getCurrentState().pose(), states_, states_.tLastScan_)
-                              : std::nullopt;
-        // TODO: move this to a scan-to-map constraint builder fuction
-        if (regOut.has_value()) // add unary registration prior if it has a value
-        {
-            const auto noiseModel = gtsam::noiseModel::Gaussian::Information(regOut->info);
-            gtsam::NoiseModelFactor::shared_ptr unaryPrior{
-                boost::make_shared<gtsam::PriorFactor<gtsam::Pose3>>(X(idxKeyframe), regOut->pose, noiseModel)};
-            featureFactors.add(unaryPrior);
-            /*
-            if (states_.lastKeyframeScanToMapStamped_.has_value())
-            {
-                const gtsam::Pose3 scanToMapBetween{states_.lastKeyframeScanToMapStamped_->pose.between(regOut->pose)};
-                const double deltaT = regOut->timestamp - states_.lastKeyframeScanToMapStamped_->timestamp;
-                // IMU velocity in world frame
-                auto const world_velocity_imu = scanToMapBetween.translation() / deltaT;
-                // covariances used to constrain the velocity between the two factors
-                const Eigen::Matrix6d cov{regOut->info.inverse()},
-                    covLast{states_.lastKeyframeScanToMapStamped_->info.inverse()}, covBetween{cov - covLast},
-                    covVel{std::pow(deltaT, 2.0) * (covBetween)};
-                const gtsam::BetweenFactor<gtsam::Pose3> scanToMapBetweenPose{
-                    X(idxKeyframe - 1), X(idxKeyframe), scanToMapBetween,
-                    gtsam::noiseModel::Gaussian::Covariance(covBetween)};
-                const gtsam::BetweenFactor<gtsam::Vector3> scanToMapBetweenVelocity{
-                    V(idxKeyframe - 1), V(idxKeyframe), world_velocity_imu,
-                    gtsam::noiseModel::Gaussian::Covariance(covVel)};
-                featureFactors.add(scanToMapBetweenPose);
-                featureFactors.add(scanToMapBetweenVelocity);
-            };
-            */
-            states_.lastKeyframeScanToMapStamped_ = regOut;
-        }
-        else
-        {
-            states_.lastKeyframeScanToMapStamped_ = std::nullopt;
-        }
+        if (registrationPrior) // add registration prior if it has a value
+            featureFactors.add(*registrationPrior);
 
         gtsam::CombinedImuFactor imuFactor = imuFrontend_.createPreintegrationFactor(idxKeyframe - 1, idxKeyframe);
 
