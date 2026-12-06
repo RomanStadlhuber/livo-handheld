@@ -152,7 +152,7 @@ namespace mapping
             open3d::geometry::PointCloud pcdScan =
                 Scan2PCD(scan, config.point_filter.min_distance, config.point_filter.max_distance);
             std::shared_ptr<open3d::geometry::PointCloud> ptrPcdScanVoxelized =
-                pcdScan.VoxelDownSample(config.lidar_frontend.voxel_size);
+                pcdScan.VoxelDownSample(states.getVoxelSize());
 
             // Buffer undistorted scan, carrying the camera association forward
             buffers.bufferScan(kf_T_scan, ptrPcdScanVoxelized, scan->syncedCameraData);
