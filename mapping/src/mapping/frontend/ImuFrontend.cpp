@@ -115,7 +115,10 @@ namespace mapping
         double tLastScan = tLastKeyframe;
         // Undistort between individual scans
         gtsam::Pose3 deltaPoseLastScanToKeyframe = gtsam::Pose3::Identity();
-        for (auto it = lidarBuffer.begin(); it != lidarBuffer.end(); ++it)
+        // with last_scan_only, the older scans never reach a keyframe cloud: process only the newest one
+        const auto itFirstScan =
+            config.lidar_frontend.last_scan_only ? std::prev(lidarBuffer.end()) : lidarBuffer.begin();
+        for (auto it = itFirstScan; it != lidarBuffer.end(); ++it)
         {
             const auto [tScan, scan] = *it;
             const double dtScanToKeyframe = tScan - tLastKeyframe;

@@ -126,7 +126,11 @@ namespace mapping
                     row.imu_pred_dpos = (imuPropagated.translation() - optimized.translation()).norm();
                     row.imu_pred_drot =
                         gtsam::Rot3::Logmap(imuPropagated.rotation().between(optimized.rotation())).norm();
-                    row.vel_norm = estimate.at<gtsam::Vector3>(V(kf)).norm();
+                    const gtsam::Vector3 vel = estimate.at<gtsam::Vector3>(V(kf));
+                    row.vel_norm = vel.norm();
+                    row.vel_x = vel.x();
+                    row.vel_y = vel.y();
+                    row.vel_z = vel.z();
                     const auto bias = estimate.at<gtsam::imuBias::ConstantBias>(B(kf));
                     row.ba_norm = bias.accelerometer().norm();
                     row.bg_norm = bias.gyroscope().norm();

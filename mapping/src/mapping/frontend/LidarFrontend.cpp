@@ -25,7 +25,10 @@ namespace mapping
          * It is important that the scans in the buffer are not transformed before this.
          */
         const std::list<ScanBuffer> &scanBuffer = buffers.getScanBuffer();
-        /*
+        // only use the last scan, ignore the rest -> we aren't accumulating with bad velocity estimates
+        if (config.lidar_frontend.last_scan_only)
+            return scanBuffer.rbegin()->pcd->VoxelDownSample(states.getVoxelSize());
+
         const gtsam::Pose3 newKf_T_lastKf = scanBuffer.rbegin()->kf_T_scan->inverse();
         for (auto reverseIt = scanBuffer.rbegin(); reverseIt != scanBuffer.rend(); ++reverseIt)
         {
@@ -36,13 +39,7 @@ namespace mapping
             scan.pcd->Transform(newKf_T_scan.matrix());
             newSubmap += *(scan.pcd);
         }
-        std::shared_ptr<open3d::geometry::PointCloud> ptrNewSubmapVoxelized =
-            newSubmap.VoxelDownSample(states.getVoxelSize());
-        */
-        // only use the last scan, ignore the rest -> we aren't accumulating with bad velocity estimates
-        std::shared_ptr<open3d::geometry::PointCloud> ptrNewSubmapVoxelized =
-            scanBuffer.rbegin()->pcd->VoxelDownSample(states.getVoxelSize());
-        return ptrNewSubmapVoxelized;
+        return newSubmap.VoxelDownSample(states.getVoxelSize());
     }
 
     bool LidarFrontend::trackScanPointsToClusters(const uint32_t &idxKeyframe, const States &states,

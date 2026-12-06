@@ -8,6 +8,11 @@ Reads `trajectory.tum`, `telemetry.csv` and `run.yaml` from a run directory (ben
 - `overview.png`: error curves and one panel per stage on a shared time axis
 - `gyro_consistency.yaml`: mean gyro gap for the static phase and up to `--gyro-until`
 
+Velocity error (`vel_err*`, needs the telemetry columns `vel_x/y/z`): the estimated velocity, rotated by the
+first-pose alignment, minus the ground-truth velocity. The ground-truth velocity at a keyframe is the slope of a
+quadratic least-squares fit to the ground-truth positions within +-`--vel-half-window` (`nan` with fewer than
+`--vel-min-side` positions before or after the keyframe, e.g. in ground-truth gaps).
+
 and prints a summary: the gyro gap, the first time the absolute error passes `--threshold`, and the telemetry row at
 that time.
 
@@ -68,6 +73,12 @@ def parse_args() -> argparse.Namespace:
         help="rate [rad/s] (0.25 s moving mean of |gyro - bias|) that ends the static phase",
     )
     parser.add_argument("--gyro-until", type=float, default=14.0, help="second gyro gap mean: t < N s since bag start")
+    parser.add_argument(
+        "--vel-half-window", type=float, default=0.5, help="half width [s] of the ground-truth velocity fit"
+    )
+    parser.add_argument(
+        "--vel-min-side", type=int, default=3, help="min. ground-truth positions on each side of the velocity fit"
+    )
     return parser.parse_args()
 
 
@@ -223,22 +234,73 @@ def gyro_gap(run_dir: Path, info: dict, args: argparse.Namespace, bag_start: flo
     return rows, summary
 
 
-def compute_errors(run_dir: Path, gt_path: Path, args: argparse.Namespace) -> pd.DataFrame:
+def compute_errors(run_dir: Path, gt_path: Path, args: argparse.Namespace) -> tuple[pd.DataFrame, np.ndarray]:
+    """Pose errors per matched pose, and the rotation of the first-pose alignment (estimate world -> GT world)."""
     est = file_interface.read_tum_trajectory_file(str(run_dir / "trajectory.tum"))
     ref = file_interface.read_tum_trajectory_file(str(gt_path))
     ref, est = sync.associate_trajectories(ref, est, max_diff=args.t_max_diff)
     print(f"matched {est.num_poses} estimate poses to ground truth (max diff {args.t_max_diff} s)")
+    # same rotation as in align_origin: T = T_ref0 * T_est0^-1
+    rot_align = np.asarray(ref.poses_se3[0])[:3, :3] @ np.asarray(est.poses_se3[0])[:3, :3].T
     align_on_first_pose(est, ref)
     ape_trans, ape_rot = absolute_errors(est, ref)
     rpe_trans, rpe_rot = relative_errors(est, ref, args.segment)
     # timestamps are those of the estimate, i.e. the values written to trajectory.tum
+    return (
+        pd.DataFrame(
+            {
+                "t": est.timestamps,
+                "ape_trans": ape_trans,
+                "ape_rot_deg": ape_rot,
+                "rpe_trans": rpe_trans,
+                "rpe_rot_deg": rpe_rot,
+            }
+        ),
+        rot_align,
+    )
+
+
+def gt_velocity(
+    ref_t: np.ndarray, ref_p: np.ndarray, t: np.ndarray, half_window: float, min_side: int
+) -> np.ndarray:
+    """Ground-truth velocity (N x 3) at the times `t`: slope at `t` of a quadratic least-squares fit to the
+    ground-truth positions within +-`half_window`. `nan` with fewer than `min_side` positions on either side."""
+    out = np.full((len(t), 3), np.nan)
+    for i, ti in enumerate(t):
+        lo, hi = np.searchsorted(ref_t, [ti - half_window, ti + half_window])
+        tau = ref_t[lo:hi] - ti
+        if (tau < 0).sum() < min_side or (tau > 0).sum() < min_side:
+            continue
+        design = np.stack([np.ones_like(tau), tau, tau**2], axis=1)
+        coef, *_ = np.linalg.lstsq(design, ref_p[lo:hi], rcond=None)
+        out[i] = coef[1]
+    return out
+
+
+def velocity_errors(
+    telemetry: pd.DataFrame, gt_path: Path, rot_align: np.ndarray, args: argparse.Namespace
+) -> pd.DataFrame | None:
+    """Ground-truth velocity and velocity error per telemetry row, both in the ground-truth world frame."""
+    cols = ["vel_x", "vel_y", "vel_z"]
+    if not set(cols) <= set(telemetry.columns):
+        print("warning: telemetry has no vel_x/y/z, no velocity error", file=sys.stderr)
+        return None
+    ref = file_interface.read_tum_trajectory_file(str(gt_path))
+    t = telemetry["t"].to_numpy()
+    v_gt = gt_velocity(ref.timestamps, ref.positions_xyz, t, args.vel_half_window, args.vel_min_side)
+    v_est = telemetry[cols].to_numpy() @ rot_align.T
+    err = v_est - v_gt
     return pd.DataFrame(
         {
-            "t": est.timestamps,
-            "ape_trans": ape_trans,
-            "ape_rot_deg": ape_rot,
-            "rpe_trans": rpe_trans,
-            "rpe_rot_deg": rpe_rot,
+            "t": t,
+            "vel_gt_x": v_gt[:, 0],
+            "vel_gt_y": v_gt[:, 1],
+            "vel_gt_z": v_gt[:, 2],
+            "vel_gt_norm": np.linalg.norm(v_gt, axis=1),
+            "vel_err_x": err[:, 0],
+            "vel_err_y": err[:, 1],
+            "vel_err_z": err[:, 2],
+            "vel_err": np.linalg.norm(err, axis=1),
         }
     )
 
@@ -289,11 +351,12 @@ def plot_overview(df: pd.DataFrame, path: Path, title: str, threshold: float) ->
     ax.set_title("trajectory error")
 
     ax = axes[1]
-    for col in ["imu_pred_dpos", "imu_pred_drot", "vel_norm", "ba_norm", "bg_norm", "gyro_gap_deg"]:
+    for col in ["imu_pred_dpos", "imu_pred_drot", "vel_norm", "vel_gt_norm", "vel_err", "ba_norm", "bg_norm",
+                "gyro_gap_deg"]:
         if col in df:
             ax.plot(t, df[col], label=col)
     ax.set_yscale("log")
-    ax.legend(loc="upper left", ncol=6)
+    ax.legend(loc="upper left", ncol=8)
     ax.set_title("IMU")
 
     ax = axes[2]
@@ -351,6 +414,12 @@ def print_summary(df: pd.DataFrame, label: str, threshold: float, gyro: dict | N
     print(f"keyframes: {len(df)}, lost tracking: {int((df['lost_tracking'] == 1).sum())}")
     print(f"keyframes with error: {int(df['ape_trans'].notna().sum())}")
     print(f"abs. translation error: max {df['ape_trans'].max():.3f} m, mean {df['ape_trans'].mean():.3f} m")
+    if "vel_err" in df:
+        v = df["vel_err"].dropna()
+        print(
+            f"velocity error ({len(v)} keyframes with GT velocity): median {v.median():.3f} m/s, "
+            f"mean {v.mean():.3f} m/s, max {v.max():.3f} m/s"
+        )
     above = df.index[df["ape_trans"] > threshold]
     if len(above) == 0:
         print(f"abs. error stays below {threshold} m")
@@ -371,9 +440,12 @@ def main() -> int:
     info = load_run_info(run_dir)
     label = run_label(info)
 
-    errors = compute_errors(run_dir, args.ground_truth, args)
+    errors, rot_align = compute_errors(run_dir, args.ground_truth, args)
     telemetry = load_telemetry(run_dir)
     df = join(telemetry, errors)
+    vel = velocity_errors(telemetry, args.ground_truth, rot_align, args)
+    if vel is not None:
+        df = df.merge(vel, on="t", how="left", validate="many_to_one")
     bag_start = float((info.get("time") or {}).get("bag_start", df["t"].iloc[0]))
     df.insert(df.columns.get_loc("t") + 1, "t_rel", df["t"] - bag_start)
     gyro = None
