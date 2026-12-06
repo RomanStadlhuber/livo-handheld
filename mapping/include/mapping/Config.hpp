@@ -125,6 +125,9 @@ namespace mapping
     {
         double voxel_size = 2.0; // [m]
         bool undistort = true;   // disable for solid state LiDARs
+        // EXPERIMENT (A/B): keyframe cloud from the scan buffer
+        // last_scan | accumulate (adaptive voxel size) | accumulate_fixed_voxel (voxel_size)
+        std::string keyframe_cloud = "last_scan";
         double knn_radius = 1.5; // [m]
         int knn_neighbors = 5;
         PlanarityCheckConfig planarity_check;
@@ -139,6 +142,11 @@ namespace mapping
         name("LidarFrontendConfig");
         field(config.voxel_size, "voxel_size", "m");
         field(config.undistort, "undistort");
+        field(config.keyframe_cloud, "keyframe_cloud");
+        checkCondition(config.keyframe_cloud == "last_scan" || config.keyframe_cloud == "accumulate" ||
+                           config.keyframe_cloud == "accumulate_fixed_voxel",
+                       "keyframe_cloud must be one of: last_scan, accumulate, accumulate_fixed_voxel (got '" +
+                           config.keyframe_cloud + "')");
         field(config.knn_radius, "knn_radius", "m");
         field(config.knn_neighbors, "knn_neighbors");
         field(config.planarity_check, "planarity_check");
