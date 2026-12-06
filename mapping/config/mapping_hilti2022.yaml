@@ -21,7 +21,7 @@ imu_frontend:
 lidar_frontend:
   voxel_size: 0.25 # [m]
   undistort: false # per-point offsets are parsed from the PointCloud2 FLOAT64 "timestamp" field (Hesai), undistortion off pending benchmarking
-  knn_radius: 1.5 # [m], NOTE that a larger radius significantly increases search time
+  knn_radius_voxel_factor: 1.5 # search radius = factor * current (adaptive) voxel size
   knn_neighbors: 5
   # hyperparameters for adaptive voxelization setpoint function,
   # according to "GenZ-LIO" by Lee et. al, https://arxiv.org/abs/2603.16273

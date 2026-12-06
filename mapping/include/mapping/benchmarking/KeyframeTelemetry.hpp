@@ -36,6 +36,10 @@
 /// - `pts_submap`: points in the keyframe submap after the voxel filter
 /// - `clusters_valid`: `numValidClusters` of `LidarFrontend::trackScanPointsToClusters` at the current keyframe,
 ///   `nan` when it returned false (see `LidarFrontend::keyframeNumValidClusters`)
+/// - `rej_knn`, `rej_plane_fit`, `rej_gating`, `valid_tracks`: rejection counts and valid tracks of
+///   `LidarFrontend::trackScanPointsToClusters` at the current keyframe (`LidarFrontend::keyframeTrackingStats`).
+///   `rej_knn`: fewer than `knn_neighbors` points in the search radius. `rej_plane_fit`: invalid or too thick plane
+///   fit of the neighbors. `rej_gating`: 3-sigma gate. `nan` when the call did not run.
 /// - `thickness`: newest plane thickness history entry of the `Tracked` clusters with a point in the current
 ///   keyframe. `thickness_n` can be slightly larger than `clusters_valid` (a cluster on the `clusterTooSmall`
 ///   path also gets a point in the current keyframe but is not counted)
@@ -138,6 +142,10 @@
     X(Real, bg_norm)                                                                                                   \
     X(Index, pts_submap)                                                                                               \
     X(Index, clusters_valid)                                                                                           \
+    X(Index, rej_knn)                                                                                                  \
+    X(Index, rej_plane_fit)                                                                                            \
+    X(Index, rej_gating)                                                                                               \
+    X(Index, valid_tracks)                                                                                             \
     X(Stats, thickness)                                                                                                \
     X(Real, eig_rot_min)                                                                                               \
     X(Real, eig_trans_min)                                                                                             \

@@ -7,7 +7,7 @@ backend:
 lidar_frontend:
   voxel_size: 1.0 # [m]
   undistort: true # disable for solid state LiDARs
-  knn_radius: 1.5 # [m], NOTE that a larger radius significantly increases search time
+  knn_radius_voxel_factor: 1.5 # search radius = factor * current (adaptive) voxel size
   knn_neighbors: 5
   # hyperparameters for adaptive voxelization setpoint function,
   # according to "GenZ-LIO" by Lee et. al, https://arxiv.org/abs/2603.16273
