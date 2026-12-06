@@ -25,9 +25,8 @@ namespace mapping
          * It is important that the scans in the buffer are not transformed before this.
          */
         const std::list<ScanBuffer> &scanBuffer = buffers.getScanBuffer();
-        const std::string &mode = config.lidar_frontend.keyframe_cloud;
         // only use the last scan, ignore the rest -> we aren't accumulating with bad velocity estimates
-        if (mode == "last_scan")
+        if (config.lidar_frontend.last_scan_only)
             return scanBuffer.rbegin()->pcd->VoxelDownSample(states.getVoxelSize());
 
         const gtsam::Pose3 newKf_T_lastKf = scanBuffer.rbegin()->kf_T_scan->inverse();
@@ -40,9 +39,7 @@ namespace mapping
             scan.pcd->Transform(newKf_T_scan.matrix());
             newSubmap += *(scan.pcd);
         }
-        const double voxelSize =
-            mode == "accumulate_fixed_voxel" ? config.lidar_frontend.voxel_size : states.getVoxelSize();
-        return newSubmap.VoxelDownSample(voxelSize);
+        return newSubmap.VoxelDownSample(states.getVoxelSize());
     }
 
     bool LidarFrontend::trackScanPointsToClusters(const uint32_t &idxKeyframe, const States &states,
