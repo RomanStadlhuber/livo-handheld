@@ -32,6 +32,7 @@
 /// - `imu_pred_dpos` `[m]`, `imu_pred_drot` `[rad]`: distance / angle between the IMU-propagated and the optimized
 ///   pose of the current keyframe (magnitude of smoother correction)
 /// - `vel_norm` `[m/s]`, `ba_norm`, `bg_norm`: optimized velocity, accelerometer and gyroscope bias norms
+/// - `vel_x`, `vel_y`, `vel_z` `[m/s]`: optimized velocity `V(kf)` in the world frame
 /// - `pts_submap`: points in the keyframe submap after the voxel filter
 /// - `clusters_valid`: `numValidClusters` of `LidarFrontend::trackScanPointsToClusters` at the current keyframe,
 ///   `nan` when it returned false (see `LidarFrontend::keyframeNumValidClusters`)
@@ -130,6 +131,9 @@
     X(Real, imu_pred_dpos)                                                                                             \
     X(Real, imu_pred_drot)                                                                                             \
     X(Real, vel_norm)                                                                                                  \
+    X(Real, vel_x)                                                                                                     \
+    X(Real, vel_y)                                                                                                     \
+    X(Real, vel_z)                                                                                                     \
     X(Real, ba_norm)                                                                                                   \
     X(Real, bg_norm)                                                                                                   \
     X(Index, pts_submap)                                                                                               \
