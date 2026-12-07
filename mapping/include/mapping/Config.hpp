@@ -71,7 +71,7 @@ namespace mapping
     struct AdaptiveVoxelizationConfig
     {
         /// @brief N_min, N_max, in the paper.
-        std::size_t min_pts = 1000, max_pts = 5000; // num pts
+        std::size_t min_pts = 1000, max_pts = 4000; // num pts
         /// @brief \tau_{m} in the paper.
         double range_saturation = 40; // [m]
         /// @brief \lambda_{p}, \lambda_{d} in the paper.
@@ -128,7 +128,6 @@ namespace mapping
         // EXPERIMENT (A/B): keyframe cloud from the scan buffer
         // true: the keyframe cloud is the newest scan only, false: accumulate all scans since the last keyframe
         bool last_scan_only = true;
-        double knn_radius_voxel_factor = 1.5; // KNN search radius = factor * current voxel size
         int knn_neighbors = 5;
         PlanarityCheckConfig planarity_check;
         ClusteringConfig clustering;
@@ -143,14 +142,12 @@ namespace mapping
         field(config.voxel_size, "voxel_size", "m");
         field(config.undistort, "undistort");
         field(config.last_scan_only, "last_scan_only");
-        field(config.knn_radius_voxel_factor, "knn_radius_voxel_factor");
         field(config.knn_neighbors, "knn_neighbors");
         field(config.planarity_check, "planarity_check");
         field(config.clustering, "clustering");
         field(config.keyframe, "keyframe");
         field(config.adaptive_voxelization, "adaptive_voxelization");
         check(config.voxel_size, GT, 0.0, "voxel_size");
-        check(config.knn_radius_voxel_factor, GT, 0.0, "knn_radius_voxel_factor");
         check(config.knn_neighbors, GT, 0, "knn_neighbors");
     }
 

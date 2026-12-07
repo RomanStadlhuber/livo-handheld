@@ -7,7 +7,6 @@ backend:
 lidar_frontend:
   voxel_size: 0.5 # [m]
   undistort: false # per-point offsets are parsed from the PointCloud2 FLOAT64 "timestamp" field if present (e.g. Hesai), undistortion off pending benchmarking
-  knn_radius_voxel_factor: 1.5 # search radius = factor * current (adaptive) voxel size
   knn_neighbors: 5
   planarity_check:
     linearity: 0.3
