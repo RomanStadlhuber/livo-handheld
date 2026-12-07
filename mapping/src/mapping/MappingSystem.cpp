@@ -243,7 +243,11 @@ namespace mapping
 
         // store last processed IMU timestamp and clear buffer
         states_.setLastImuTime(std::prev(imuBufferEndIt)->first);
-        imuBuffer.clear();
+        auto itLastStaticImuData = imuBuffer.upper_bound(states_.tLastImu_);
+        if (itLastStaticImuData != imuBuffer.end())
+            imuBuffer.erase(imuBuffer.begin(), itLastStaticImuData);
+        else
+            imuBuffer.clear();
     }
 
     void MappingSystem::track()
