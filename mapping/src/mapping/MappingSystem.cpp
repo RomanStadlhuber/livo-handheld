@@ -82,6 +82,14 @@ namespace mapping
 
     void MappingSystem::update()
     {
+        bool lidarBufferEmpty;
+        {
+            std::lock_guard<std::mutex> lockLidarBuffer(buffers_.getMtxLidarBuffer());
+            lidarBufferEmpty = buffers_.getLidarBuffer().empty();
+        }
+        if (lidarBufferEmpty) // exit early when there is no LiDAR data to to initialize from
+            return;
+
         switch (states_.getLifecycleState())
         {
         case SystemState::Initializing:
@@ -240,6 +248,25 @@ namespace mapping
 
     void MappingSystem::track()
     {
+        // early return if the scan has arrived before IMU messages,
+        // meaning we need to wait until IMU readings go past the first sweep
+        // TODO: when it works, move this to a function!
+        {
+            std::lock_guard lockImuBuffer(buffers_.getMtxImuBuffer()), lockLidarBuffer(buffers_.getMtxLidarBuffer());
+            std::map<double, std::shared_ptr<LidarData>> &lidarBuffer = buffers_.getLidarBuffer();
+            std::map<double, std::shared_ptr<ImuData>> &imuBuffer = buffers_.getImuBuffer();
+            auto const [tOldestScan, oldestScan] = *lidarBuffer.begin();
+            if (!oldestScan->offset_times.empty())
+            {
+                const double tSweepEnd = tOldestScan + *oldestScan->offset_times.rbegin();
+                // check whether we already have IMU data up to and including the latest sweep timestamp ..
+                auto const itFirstImuAfterScanEnds = imuBuffer.lower_bound(tSweepEnd);
+                // .. if not, return early and wait for the next update
+                if (itFirstImuAfterScanEnds == imuBuffer.end())
+                    return;
+            }
+        }
+
         /* Preintegrate all buffered IMU measurements and propagate the navigation state.
          * Modifies imuFrontend_ (preintegrator), buffers_ (clears IMU buffer),
          * and states_ (updates tLastImu_).
