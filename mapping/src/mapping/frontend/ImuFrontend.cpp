@@ -141,17 +141,33 @@ namespace mapping
 
         std::map<double, std::shared_ptr<LidarData>> &lidarBuffer = buffers.getLidarBuffer();
         std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
-        states.setLastScanTime(lidarBuffer.rbegin()->first);
 
         // Pose of the LiDAR in world frame at the predicted keyframe state.
         const gtsam::Pose3 w_T_kf = states.lastKeyframePose();
         // Undistort between individual scans
         // with last_scan_only, the older scans never reach a keyframe cloud: process only the newest one
-        const auto itFirstScan =
-            config.lidar_frontend.last_scan_only ? std::prev(lidarBuffer.end()) : lidarBuffer.begin();
-        for (auto it = itFirstScan; it != lidarBuffer.end(); ++it)
+        const bool lastScanOnly = config.lidar_frontend.last_scan_only;
+        const auto itUndistortStart = lastScanOnly ? std::prev(lidarBuffer.end()) : lidarBuffer.begin();
+        auto it = itUndistortStart;
+        double tLastProcessedScan = it->first;
+        for (size_t i = 0; i < lidarBuffer.size(); ++i) // in theory "while(true)" but it should be bounded!
         {
             const auto [tScan, scan] = *it;
+            // When the sweep is over - if the LiDAR does not provide scan point times, sweep end coinsists with start
+            double tSweepEnd = tScan;
+            if (!scan->offset_times.empty())
+            {
+                tSweepEnd = tScan + *scan->offset_times.rbegin();
+                // find whether this scan can be undistorted (all IMU measurements present)
+                // and skip scans that cannot be preintegrated
+                if (states.tLastImu_ < tSweepEnd)
+                {
+                    if (lastScanOnly && it == lidarBuffer.begin())
+                        break;
+                    lastScanOnly ? it-- : it++;
+                    continue;
+                }
+            }
             // find pose of the scan according to preintegration
             // NOTE: this is the state at the scan **start** time!
             gtsam::NavState w_X_scan =
@@ -184,12 +200,22 @@ namespace mapping
             // as this is how scan accumulation has used it historically
             const gtsam::Pose3 kf_T_scan = w_T_kf.between(w_X_scan.pose());
             buffers.bufferScan(kf_T_scan, ptrPcdScanVoxelized, scan->syncedCameraData);
-            // update pose and time reference for computing delta between scans in next iteration
+            // erase processed preintegration scans younger than the sweep end
+            auto const itPreintegrationAtSweepEnd = preintegrationBuffer.upper_bound(tSweepEnd);
+            if (itPreintegrationAtSweepEnd != preintegrationBuffer.end())
+                preintegrationBuffer.erase(preintegrationBuffer.begin(), itPreintegrationAtSweepEnd);
+            // erase the processed lidar data from the buffer,
+            // keeps unprocessed scans for future calls to MappingSystem::update,
+            // when IMU data is present
+            tLastProcessedScan = tScan;
+            if (lastScanOnly) // erase everything before latest scan that could be processed
+            {
+                lidarBuffer.erase(lidarBuffer.begin(), std::next(it));
+                break;
+            }
+            else // when processing all scans, erase just in processing order
+                it = lidarBuffer.erase(it);
         }
-
-        // NOTE: at this point all scans have been undistorted and buffered, so we only need to use the PCD buffer
-        // Erase processed raw scan data and release buffer lock
-        lidarBuffer.clear();
-        preintegrationBuffer.clear();
+        states.setLastScanTime(tLastProcessedScan);
     }
 } // namespace mapping
