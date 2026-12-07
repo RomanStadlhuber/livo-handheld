@@ -52,7 +52,7 @@ namespace mapping
         knnDists.reserve(config.lidar_frontend.knn_neighbors);
         std::size_t validTracks = 0, numValidClusters = 0;
 
-#ifdef ENABLE_DBG_CMP
+#if defined(ENABLE_DBG_CMP) || defined(MAPPING_BENCHMARKING)
         // per-keyframe counters for debugging cluster-tracking behavior
         struct TrackingStatistics
         {
@@ -87,7 +87,7 @@ namespace mapping
             // --- ignore pruned clusters ---
             if (clusterState == ClusterState::Pruned)
                 continue;
-#ifdef ENABLE_DBG_CMP
+#if defined(ENABLE_DBG_CMP) || defined(MAPPING_BENCHMARKING)
             stats.enteredTotal++;
             switch (clusterState)
             {
@@ -112,10 +112,10 @@ namespace mapping
             const Eigen::Vector3d &world_clusterPt = keyframeSubmaps[idxClusterKF]->points_[idxSubmapPt];
             const int knnFound =
                 kdTree.SearchKNN(world_clusterPt, config.lidar_frontend.knn_neighbors, knnIndices, knnDists);
-            // skip if not enough points within radius; still update cluster parameters from new poses
+            // skip if not enough neighbors; still update cluster parameters from new poses
             if (knnFound < config.lidar_frontend.knn_neighbors)
             {
-#ifdef ENABLE_DBG_CMP
+#if defined(ENABLE_DBG_CMP) || defined(MAPPING_BENCHMARKING)
                 stats.rejKnnInsufficient++;
 #endif
                 if (clusterState == ClusterState::Premature) // don't update premature clusters
@@ -136,7 +136,7 @@ namespace mapping
             // --- tracking failed (KNN plane fit invalid): update cluster center & normal, keep thickness ---
             if (!validPlaneTrack || planeTrackThickness > config.lidar_frontend.clustering.max_plane_thickness)
             {
-#ifdef ENABLE_DBG_CMP
+#if defined(ENABLE_DBG_CMP) || defined(MAPPING_BENCHMARKING)
                 stats.rejPlaneFitInvalid++;
 #endif
                 if (clusterState == ClusterState::Premature) // don't update premature clusters
@@ -158,7 +158,7 @@ namespace mapping
                 const double adaptiveSigma = std::pow(featureManager.clusterSigmas_.at(clusterId), 0.25);
                 if (pointToPlaneDist >= 3.0 * adaptiveSigma)
                 {
-#ifdef ENABLE_DBG_CMP
+#if defined(ENABLE_DBG_CMP) || defined(MAPPING_BENCHMARKING)
                     stats.rejGating++;
 #endif
                     failTrack();
@@ -197,13 +197,13 @@ namespace mapping
                 // Note: internally uses thickness history to update covariance
                 featureManager.updateClusterParameters(states, clusterId, planeNormal, clusterCenter);
                 numValidClusters++;
-#ifdef ENABLE_DBG_CMP
+#if defined(ENABLE_DBG_CMP) || defined(MAPPING_BENCHMARKING)
                 stats.promotedTracked++;
 #endif
             }
             else
             {
-#ifdef ENABLE_DBG_CMP
+#if defined(ENABLE_DBG_CMP) || defined(MAPPING_BENCHMARKING)
                 stats.rejConsistency++;
 #endif
                 // conistency check failed -> mark cluster Idle, remove added pt and recompute parameters from old old
@@ -222,6 +222,8 @@ namespace mapping
         {
 #ifdef MAPPING_BENCHMARKING
             keyframeNumValidClusters[idxKeyframe] = std::nullopt;
+            keyframeTrackingStats[idxKeyframe] = {stats.rejKnnInsufficient, stats.rejPlaneFitInvalid, stats.rejGating,
+                                                  validTracks};
 #endif
             return false;
         }
@@ -241,6 +243,8 @@ namespace mapping
 #ifdef MAPPING_BENCHMARKING
         keyframeNumValidClusters[idxKeyframe] =
             isTracking ? std::optional<std::size_t>{numValidClusters} : std::nullopt;
+        keyframeTrackingStats[idxKeyframe] = {stats.rejKnnInsufficient, stats.rejPlaneFitInvalid, stats.rejGating,
+                                              validTracks};
 #endif
         return isTracking;
     }

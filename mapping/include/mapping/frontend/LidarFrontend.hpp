@@ -48,6 +48,13 @@ namespace mapping
         /// @brief Benchmark build only: `numValidClusters` of each `trackScanPointsToClusters` call, by keyframe index.
         /// `std::nullopt` when the call returned false (lost tracking).
         std::map<uint32_t, std::optional<std::size_t>> keyframeNumValidClusters;
+
+        /// @brief Benchmark build only: rejection counts and valid tracks of each `trackScanPointsToClusters` call
+        struct TrackingStats
+        {
+            std::size_t rejKnnInsufficient{0}, rejPlaneFitInvalid{0}, rejGating{0}, validTracks{0};
+        };
+        std::map<uint32_t, TrackingStats> keyframeTrackingStats;
 #endif
     };
 

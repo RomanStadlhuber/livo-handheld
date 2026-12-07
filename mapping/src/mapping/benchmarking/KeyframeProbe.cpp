@@ -69,6 +69,14 @@ namespace mapping
             const auto &numValidClusters = system_.lidarFrontend_.keyframeNumValidClusters;
             if (const auto it = numValidClusters.find(*row_.kf); it != numValidClusters.end())
                 row_.clusters_valid = it->second;
+            const auto &trackingStats = system_.lidarFrontend_.keyframeTrackingStats;
+            if (const auto it = trackingStats.find(*row_.kf); it != trackingStats.end())
+            {
+                row_.rej_knn = it->second.rejKnnInsufficient;
+                row_.rej_plane_fit = it->second.rejPlaneFitInvalid;
+                row_.rej_gating = it->second.rejGating;
+                row_.valid_tracks = it->second.validTracks;
+            }
             // The smoother copies of the added and removed factors belong to this keyframe only when the update of
             // this keyframe ran. Lost tracking and an exception in `track()` before the update leave the copies of
             // the previous keyframe, so the collect step is skipped and the marginalization columns stay nan.
