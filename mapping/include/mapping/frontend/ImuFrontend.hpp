@@ -36,6 +36,9 @@ namespace mapping
         double getGravityMagnitude() const { return preintegrator_.params()->n_gravity.norm(); }
 
         /// @brief Lock the IMU buffer and preintegrate all measurements within it.
+        /// @details Buffers the predicted state at every IMU timestamp for scan undistortion.
+        /// If the newest LiDAR scan ends after the last IMU timestamp, also buffers a state at the scan end time,
+        /// extrapolated with the last IMU measurement held constant (zero-order hold).
         /// @param states The current system states, used for preintegrator reset and bias updates.
         /// @param buffers The system buffers, used to access the IMU buffer and clear it
         /// @return A NavState containing the preintegrated pose and velocity.
@@ -66,6 +69,8 @@ namespace mapping
     private:
         /// @brief The GTSAM IMU preintegrator (Z-up).
         gtsam::PreintegratedCombinedMeasurements preintegrator_;
+        /// @brief Last integrated IMU measurement, held constant to extrapolate up to the newest scan end time.
+        std::shared_ptr<ImuData> lastImuMeasurement_;
         /// @brief Whether the IMU frontend was bootstrapped with values from system initialization yet.
         bool isInitialized_{false};
     };
