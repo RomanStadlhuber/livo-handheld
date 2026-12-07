@@ -113,10 +113,8 @@ namespace mapping
         std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
         states.setLastScanTime(lidarBuffer.rbegin()->first);
 
-        // LiDAR-IMU extrinsic calibration, used to convert preintegration poses into LiDAR frame
-        const gtsam::Pose3 lidar_T_imu = states.getImuToLidarExtrinsic().inverse(),
-                           w_T_kf = states.lastKeyframePose().compose(states.getImuToLidarExtrinsic());
-
+        // Pose of the LiDAR in world frame at the predicted keyframe state.
+        const gtsam::Pose3 w_T_kf = states.lastKeyframePose();
         // Undistort between individual scans
         // with last_scan_only, the older scans never reach a keyframe cloud: process only the newest one
         const auto itFirstScan =
@@ -126,21 +124,20 @@ namespace mapping
             const auto [tScan, scan] = *it;
             // find pose of the scan according to preintegration
             // NOTE: this is the state at the scan **start** time!
-            const gtsam::NavState w_X_scan =
-                TransformNavstate(lidar_T_imu, *(preintegrationBuffer.lower_bound(tScan))->second);
+            gtsam::NavState w_X_scan =
+                NavStateCompose(*(preintegrationBuffer.lower_bound(tScan))->second, states.getImuToLidarExtrinsic());
+
             // undistort scan, if enabled
             if (config.lidar_frontend.undistort)
                 for (std::size_t i = 0; i < scan->points.size(); ++i)
                 {
                     const Eigen::Vector3d pt = scan->points[i];
-                    const double dt = scan->offset_times[i], tPoint = tScan + dt;
-                    const gtsam::NavState w_X_point =
-                        TransformNavstate(lidar_T_imu, *(preintegrationBuffer.lower_bound(tPoint))->second);
+                    const double tPoint = tScan + scan->offset_times[i];
+                    const gtsam::NavState w_X_point = NavStateCompose(
+                        *(preintegrationBuffer.lower_bound(tPoint))->second, states.getImuToLidarExtrinsic());
                     const gtsam::Pose3 scan_T_pt{w_X_scan.pose().between(w_X_point.pose())};
                     // Undistort point with inverse to correct motion distortion
-                    const Eigen::Vector3d velocity1stOrderOffset =
-                                              w_X_point.pose().rotation().inverse() * w_X_point.velocity() * dt,
-                                          ptUndistorted = scan_T_pt.transformFrom(pt) + velocity1stOrderOffset;
+                    const Eigen::Vector3d ptUndistorted = scan_T_pt.transformFrom(pt);
                     scan->points[i] = ptUndistorted;
                 }
             /**

@@ -17,11 +17,14 @@ namespace mapping
     inline const Eigen::IOFormat MTX_FMT{Eigen::StreamPrecision, 0, "  ", "\n    ", "[", "]"};
 
     /// @ingroup helpers
-    /// @brief Apply a `SE(3)` transformation to a `NavState`s `pose` and `velocity` components.
-    inline gtsam::NavState TransformNavstate(const gtsam::Pose3 &transform, const gtsam::NavState &navState)
+    /// @brief Perform `gtsam::compose` on a `gtsam::NavState` object, essentially only composing
+    /// the transforms while velocities remain unchanged.
+    /// This is a convenience wrapper to keep instances of states `const`.
+    inline gtsam::NavState NavStateCompose(gtsam::NavState navState, gtsam::Pose3 transform)
     {
-        return gtsam::NavState{/*pose=*/transform * navState.pose(),
-                               /*v=*/transform * navState.velocity()};
+        return gtsam::NavState{/*pose=*/navState.pose().compose(transform),
+                               // NOTE: body-velocity in the world frame is unaffected by in-body frame change!
+                               /*v=*/navState.velocity()};
     };
 
     /// @ingroup helpers
