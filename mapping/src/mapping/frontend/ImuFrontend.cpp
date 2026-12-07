@@ -1,5 +1,6 @@
 /// @file
 /// @ingroup frontend_imu
+#include <gtsam/geometry/Pose3.h>
 #include <mapping/frontend/ImuFrontend.hpp>
 #include <mapping/helpers.hpp> // Scan2PCD
 
@@ -55,6 +56,7 @@ namespace mapping
         // Lock the buffers for accessing values
         std::unique_lock<std::mutex> lockImuBuffer(buffers.getMtxImuBuffer());
         std::map<double, std::shared_ptr<ImuData>> &imuBuffer = buffers.getImuBuffer();
+        std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
 
         // guard against empty buffer (caused by multi-threaded executor while CPU under load)
         if (imuBuffer.empty())
@@ -62,6 +64,10 @@ namespace mapping
             lockImuBuffer.unlock();
             return preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
         }
+
+        // only need to lock the preintegrator buffer when there's IMU data to process
+        // the buffer only needs to exit with function scope, so it's safe to use RAII here
+        std::lock_guard<std::mutex> lockPreintegrationBuffer(buffers.getMtxPreintegrationBuffer());
 
         // Perform preintegration to decide whether a new keyframe is needed
         for (auto imuIt = imuBuffer.begin(); imuIt != imuBuffer.end(); ++imuIt)
@@ -71,15 +77,18 @@ namespace mapping
                 imuIt == imuBuffer.begin() ? timestamp - states.tLastImu_ : timestamp - std::prev(imuIt)->first;
             // Integrate measurement
             preintegrator_.integrateMeasurement(u->acceleration, u->angular_velocity, dt);
+            const gtsam::NavState w_X_propagated =
+                preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
+            preintegrationBuffer.insert({timestamp, std::make_shared<gtsam::NavState>(w_X_propagated)});
         }
 
         // Save last imu timestamp and clear the buffer
         states.setLastImuTime(imuBuffer.rbegin()->first);
         imuBuffer.clear();
         lockImuBuffer.unlock();
-
         const gtsam::NavState w_X_propagated =
             preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
+        preintegrationBuffer.insert({states.tLastImu_, std::make_shared<gtsam::NavState>(w_X_propagated)});
         return w_X_propagated;
     }
 
@@ -91,61 +100,47 @@ namespace mapping
 
     void ImuFrontend::undistortScans(States &states, Buffers &buffers, const MappingConfig &config)
     {
-        // Iterator to the newest lidar scan that can still be processed (older than latest imu timestamp)
-        std::unique_lock<std::mutex> lockLidarBuffer(buffers.getMtxLidarBuffer());
-
-        // Undistort incoming scans w.r.t. the last keyframe pose & buffer them for new keyframe creation
-        // Delta pose to last submap at preintegrated state / last IMU time
-        gtsam::Pose3 kf_T_prop =
-            states.lastKeyframePose().between(states.getCurrentState().pose().compose(states.getImuToLidarExtrinsic()));
-
-        const double tLastKeyframe = states.lastKeyframeTimestamp();
-        // time delta between last keyframe and new preintegration
-        const double dtPropToKeyframe = states.tLastImu_ - tLastKeyframe;
-
-        // Pose delta of this scan to last keyframe
-        // Compute pose delta to last submap at current scan time (extrapolate with constant velocity)
-        // Linear and angular velocity are obtained from pose delta over preintegration time
-        const gtsam::Vector3 angVel = gtsam::Rot3::Logmap(kf_T_prop.rotation()) / dtPropToKeyframe;
-        const gtsam::Vector3 linVel = kf_T_prop.translation() / dtPropToKeyframe;
+        /**
+         * IMPORTANT: all transformations need to be converted to and calculated within
+         * the LiDAR frames.
+         * By default, preintegrated measurements will be expressing the IMU frame!
+         **/
+        // both RAII locks exit with function scope
+        std::lock_guard<std::mutex> lockLidarBuffer(buffers.getMtxLidarBuffer()),
+            lockPreintegrationBuffer(buffers.getMtxPreintegrationBuffer());
 
         std::map<double, std::shared_ptr<LidarData>> &lidarBuffer = buffers.getLidarBuffer();
+        std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
         states.setLastScanTime(lidarBuffer.rbegin()->first);
 
-        double tLastScan = tLastKeyframe;
+        // LiDAR-IMU extrinsic calibration, used to convert preintegration poses into LiDAR frame
+        const gtsam::Pose3 lidar_T_imu = states.getImuToLidarExtrinsic().inverse(),
+                           w_T_kf = states.lastKeyframePose().compose(states.getImuToLidarExtrinsic());
+
         // Undistort between individual scans
-        gtsam::Pose3 deltaPoseLastScanToKeyframe = gtsam::Pose3::Identity();
         // with last_scan_only, the older scans never reach a keyframe cloud: process only the newest one
         const auto itFirstScan =
             config.lidar_frontend.last_scan_only ? std::prev(lidarBuffer.end()) : lidarBuffer.begin();
         for (auto it = itFirstScan; it != lidarBuffer.end(); ++it)
         {
             const auto [tScan, scan] = *it;
-            const double dtScanToKeyframe = tScan - tLastKeyframe;
-
-            // Apply scan to keyframe delta time to get pose delta of the scan w.r.t. the last keyframe
-            gtsam::Rot3 kf_R_scan = gtsam::Rot3::Expmap(angVel * dtScanToKeyframe);
-            gtsam::Point3 kf_P_scan = linVel * dtScanToKeyframe;
-            gtsam::Pose3 kf_T_scan{kf_R_scan, kf_P_scan};
-
-            // Pose & time delta from this to last scan
-            gtsam::Pose3 lastScan_T_currScan = deltaPoseLastScanToKeyframe.between(kf_T_scan);
-            const double dtScanToLastScan = tScan - tLastScan;
-            // velocity between subsequent scans (deltaPose / deltaTime)
-            const gtsam::Vector3 scanAngVel = gtsam::Rot3::Logmap(lastScan_T_currScan.rotation()) / dtScanToLastScan,
-                                 scanLinVel = lastScan_T_currScan.translation() / dtScanToLastScan;
+            // find pose of the scan according to preintegration
+            // NOTE: this is the state at the scan **start** time!
+            const gtsam::NavState w_X_scan =
+                TransformNavstate(lidar_T_imu, *(preintegrationBuffer.lower_bound(tScan))->second);
             // undistort scan, if enabled
             if (config.lidar_frontend.undistort)
                 for (std::size_t i = 0; i < scan->points.size(); ++i)
                 {
                     const Eigen::Vector3d pt = scan->points[i];
-                    const double dt = scan->offset_times[i];
-                    // Presumed rotation and translation that the point should have undergone during scan time
-                    gtsam::Rot3 scan_R_pt = gtsam::Rot3::Expmap(scanAngVel * dt);
-                    gtsam::Point3 scan_P_pt = scanLinVel * dt;
-                    gtsam::Pose3 scan_T_pt{scan_R_pt, scan_P_pt};
+                    const double dt = scan->offset_times[i], tPoint = tScan + dt;
+                    const gtsam::NavState w_X_point =
+                        TransformNavstate(lidar_T_imu, *(preintegrationBuffer.lower_bound(tPoint))->second);
+                    const gtsam::Pose3 scan_T_pt{w_X_scan.pose().between(w_X_point.pose())};
                     // Undistort point with inverse to correct motion distortion
-                    const Eigen::Vector3d ptUndistorted = scan_T_pt.transformFrom(pt);
+                    const Eigen::Vector3d velocity1stOrderOffset =
+                                              w_X_point.pose().rotation().inverse() * w_X_point.velocity() * dt,
+                                          ptUndistorted = scan_T_pt.transformFrom(pt) + velocity1stOrderOffset;
                     scan->points[i] = ptUndistorted;
                 }
             /**
@@ -158,15 +153,16 @@ namespace mapping
                 pcdScan.VoxelDownSample(states.getVoxelSize());
 
             // Buffer undistorted scan, carrying the camera association forward
+            // NOTE: using pose of the scan w.r.t. the current keyframe we are undistorting into,
+            // as this is how scan accumulation has used it historically
+            const gtsam::Pose3 kf_T_scan = w_T_kf.between(w_X_scan.pose());
             buffers.bufferScan(kf_T_scan, ptrPcdScanVoxelized, scan->syncedCameraData);
             // update pose and time reference for computing delta between scans in next iteration
-            deltaPoseLastScanToKeyframe = kf_T_scan;
-            tLastScan = tScan;
         }
 
         // NOTE: at this point all scans have been undistorted and buffered, so we only need to use the PCD buffer
         // Erase processed raw scan data and release buffer lock
         lidarBuffer.clear();
-        lockLidarBuffer.unlock();
+        preintegrationBuffer.clear();
     }
 } // namespace mapping
