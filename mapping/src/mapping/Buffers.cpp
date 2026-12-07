@@ -18,7 +18,7 @@ namespace mapping
 
     void Buffers::feedCamera(const std::shared_ptr<CameraData> &camera_data, double timestamp)
     {
-        std::lock_guard<std::mutex> lock(mtxCameraBuffer);
+        std::lock_guard<std::mutex> lock(mtxCameraBuffer_);
         cameraBuffer_[timestamp] = camera_data;
     }
 
