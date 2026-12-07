@@ -7,6 +7,7 @@
 
 #include <mapping/types.hpp>
 
+#include <gtsam/navigation/NavState.h>
 #include <open3d/geometry/PointCloud.h>
 #include <Eigen/Dense>
 
@@ -14,6 +15,14 @@ namespace mapping
 {
     /// @brief IOFormat for printing Eigen matrices row-by-row with bracket-wrapped rows.
     inline const Eigen::IOFormat MTX_FMT{Eigen::StreamPrecision, 0, "  ", "\n    ", "[", "]"};
+
+    /// @ingroup helpers
+    /// @brief Apply a `SE(3)` transformation to a `NavState`s `pose` and `velocity` components.
+    inline gtsam::NavState TransformNavstate(const gtsam::Pose3 &transform, const gtsam::NavState &navState)
+    {
+        return gtsam::NavState{/*pose=*/transform * navState.pose(),
+                               /*v=*/transform * navState.velocity()};
+    };
 
     /// @ingroup helpers
     /// @brief Convert LidarData to Open3D PointCloud (no undistortion).
