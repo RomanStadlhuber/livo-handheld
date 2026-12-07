@@ -46,15 +46,19 @@ namespace mapping
                         std::shared_ptr<open3d::geometry::PointCloud> pcdScan,
                         std::shared_ptr<CameraData> syncedCameraData = nullptr);
 
+        void bufferPreintegrationState(const double &timestamp, const gtsam::NavState &state);
+
         /// @brief Get mutexes for lock guard or unique lock.
         /// You should always lock the corresponding mutex before accessing the buffers.
         std::mutex &getMtxImuBuffer() { return mtxImuBuffer_; };
         std::mutex &getMtxLidarBuffer() { return mtxLidarBuffer_; };
-        std::mutex &getMtxCameraBuffer() { return mtxCameraBuffer; };
+        std::mutex &getMtxCameraBuffer() { return mtxCameraBuffer_; };
+        std::mutex &getMtxPreintegrationBuffer() { return mtxPreintegrationBuffer_; };
         /// @brief Getters for the actual buffer data.
         std::map<double, std::shared_ptr<ImuData>> &getImuBuffer() { return imuBuffer_; };
         std::map<double, std::shared_ptr<LidarData>> &getLidarBuffer() { return lidarBuffer_; };
         std::map<double, std::shared_ptr<CameraData>> &getCameraBuffer() { return cameraBuffer_; };
+        std::map<double, std::shared_ptr<gtsam::NavState>> &getPreintegrationBuffer() { return preintegrationBuffer_; };
         std::list<ScanBuffer> &getScanBuffer() { return scanBuffer_; };
 
         /// @brief Discard all buffered sensor data.
@@ -66,11 +70,17 @@ namespace mapping
 
     private:
         // mutexes to lock buffer access
-        std::mutex mtxLidarBuffer_, mtxImuBuffer_, mtxCameraBuffer;
+        std::mutex mtxLidarBuffer_, mtxImuBuffer_, mtxPreintegrationBuffer_, mtxCameraBuffer_;
         // Buffers for incoming data
         std::map<double, std::shared_ptr<ImuData>> imuBuffer_;
         std::map<double, std::shared_ptr<LidarData>> lidarBuffer_;
         std::map<double, std::shared_ptr<CameraData>> cameraBuffer_;
+        // @brief Full IMU-rate preintegration results (i.e. for every IMU reading).
+        // @detail Used to undistort scans using the true per-point pose estimate, rather
+        // than doing linear velocity interpolation between keyframe states.
+        // NOTE: the buffer should only be filled when preintegrating between KFs and
+        // cleared afterwards!
+        std::map<double, std::shared_ptr<gtsam::NavState>> preintegrationBuffer_;
         /// @brief Undistorted scans that have not yet been merged into keyframe submaps.
         std::list<ScanBuffer> scanBuffer_;
     };
