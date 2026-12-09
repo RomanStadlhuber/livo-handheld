@@ -11,6 +11,8 @@
 #include <open3d/geometry/PointCloud.h>
 #include <Eigen/Dense>
 
+#include <algorithm>
+
 namespace mapping
 {
     /// @brief IOFormat for printing Eigen matrices row-by-row with bracket-wrapped rows.
@@ -48,6 +50,18 @@ namespace mapping
             pcd.points_.push_back(lidar_data->points[i]);
         }
         return pcd;
+    }
+
+    /// @ingroup helpers
+    /// @brief Time of the last point in a LiDAR scan (sweep end).
+    /// @param tScan The scan timestamp, i.e. the sweep start.
+    /// @param scan The raw LiDAR scan with per-point time offsets relative to `tScan`.
+    /// @return The sweep end time, or `tScan` if the LiDAR provides no point times.
+    inline double scanEndTime(const double tScan, const LidarData &scan)
+    {
+        if (scan.offset_times.empty())
+            return tScan;
+        return tScan + *std::max_element(scan.offset_times.begin(), scan.offset_times.end());
     }
 
     /// @ingroup helpers

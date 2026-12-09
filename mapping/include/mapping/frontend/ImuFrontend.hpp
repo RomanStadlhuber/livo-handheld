@@ -35,13 +35,13 @@ namespace mapping
         /// @brief Gravity magnitude [m/s^2] that the preintegrator assumes in the navigation frame.
         double getGravityMagnitude() const { return preintegrator_.params()->n_gravity.norm(); }
 
-        /// @brief Lock the IMU buffer and preintegrate all measurements within it.
-        /// @details Buffers the predicted state at every IMU timestamp for scan undistortion.
-        /// If the newest LiDAR scan ends after the last IMU timestamp, also buffers a state at the scan end time,
-        /// extrapolated with the last IMU measurement held constant (zero-order hold).
+        /// @brief Lock the IMU buffer and preintegrate up to the keyframe reference time.
+        /// @details The reference time is the first IMU timestamp at or after the sweep end of the newest LiDAR scan
+        /// that the IMU buffer covers. Buffers the predicted state at every integrated IMU timestamp for scan
+        /// undistortion and sets the last IMU time to the reference time. Later IMU samples stay in the buffer.
         /// @param states The current system states, used for preintegrator reset and bias updates.
         /// @param buffers The system buffers, used to access the IMU buffer and clear it
-        /// @return A NavState containing the preintegrated pose and velocity.
+        /// @return The preintegrated state at the reference time, or nullopt if no scan is covered by IMU data yet.
         std::optional<gtsam::NavState> preintegrateIMU(const States &states, Buffers &buffers);
 
         /// @brief Undistort all scans based on previous motion and store them to the pointcloud buffer.
@@ -69,8 +69,6 @@ namespace mapping
     private:
         /// @brief The GTSAM IMU preintegrator (Z-up).
         gtsam::PreintegratedCombinedMeasurements preintegrator_;
-        /// @brief Last integrated IMU measurement, held constant to extrapolate up to the newest scan end time.
-        std::shared_ptr<ImuData> lastImuMeasurement_;
         /// @brief Whether the IMU frontend was bootstrapped with values from system initialization yet.
         bool isInitialized_{false};
     };
