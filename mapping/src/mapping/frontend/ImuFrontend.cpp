@@ -115,10 +115,16 @@ namespace mapping
         return w_X_propagated;
     }
 
-    void ImuFrontend::resetPreintegrator(const States &states)
+    void ImuFrontend::resetPreintegrator(const States &states, Buffers &buffers)
     {
         states.setPreintegrationRefState(states.getCurrentState());
         preintegrator_.resetIntegrationAndSetBias(states.getCurrentBias());
+        // predictions in the buffer are from the previous reference state, replace them with the new one
+        std::lock_guard<std::mutex> lockPreintegrationBuffer(buffers.getMtxPreintegrationBuffer());
+        std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
+        preintegrationBuffer.clear();
+        preintegrationBuffer.insert(
+            {states.tLastImu_, std::make_shared<gtsam::NavState>(states.getPreintegrationRefState())});
     }
 
     void ImuFrontend::undistortScans(States &states, Buffers &buffers, const MappingConfig &config)

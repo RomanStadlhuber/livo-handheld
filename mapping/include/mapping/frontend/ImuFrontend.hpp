@@ -54,8 +54,11 @@ namespace mapping
 
         /// @brief Reset the preintegrator with updated state (bias) estimate.
         /// @details At this point, the States should have been updated from the smoother estimate already.
+        /// Also replaces the preintegration buffer with the new reference state at the last IMU time,
+        /// so that no prediction from the previous reference state is used for undistortion.
         /// @param states The current system states, used for preintegrator reset and bias updates.
-        void resetPreintegrator(const States &states);
+        /// @param buffers The system buffers, used to reset the preintegration buffer.
+        void resetPreintegrator(const States &states, Buffers &buffers);
 
         /// @brief Create a CombinedImuFactor between the previous and current keyframe using the preintegrated
         /// measurements.

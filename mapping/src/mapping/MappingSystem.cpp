@@ -165,8 +165,10 @@ namespace mapping
             newSubmap.VoxelDownSample(states_.getVoxelSize());
 
         gtsam::Pose3 w_T_i0{gtsam::Rot3(w_R_i0), gtsam::Point3(0, 0, 0)};
+        // the last static IMU sample is where the first IMU factor starts
+        const double tKeyframe0 = std::prev(imuBufferEndIt)->first;
         // modifies states_: stores keyframe submap, pose, timestamp, increments keyframe counter
-        const uint32_t idxNewKF = states_.createKeyframeSubmap(w_T_i0, 0.0, ptrNewSubmapVoxelized);
+        const uint32_t idxNewKF = states_.createKeyframeSubmap(w_T_i0, tKeyframe0, ptrNewSubmapVoxelized);
         // modifies featureManager_: creates premature clusters for each point in the keyframe
         featureManager_.createNewClusters(states_, idxNewKF, /*voxelSize=*/0);
         lidarBuffer.clear();
@@ -391,7 +393,7 @@ namespace mapping
         LOG_STAMPED(DEBUG, states_.tLastScan_, "current IMU bias:" << states_.getCurrentBias().vector().transpose());
 
         // modifies imuFrontend_: resets preintegrator with updated bias from smoother estimate
-        imuFrontend_.resetPreintegrator(states_);
+        imuFrontend_.resetPreintegrator(states_, buffers_);
 
         // insert new clusters from a keyframe htat has been optimized in multiple passes,
         // as the feature positions from those are usually more mature than using e.g. the most recent KF
@@ -456,7 +458,7 @@ namespace mapping
         smoother_.setCalibrationPriors(config_, states_.getImuToLidarExtrinsic());
 
         // reset preintegrator with current bias estimate
-        imuFrontend_.resetPreintegrator(states_);
+        imuFrontend_.resetPreintegrator(states_, buffers_);
         // bootstrap new clusters from recovery keyframe submap
         // NOTE: voxelSize=0 uses all keyframe points (good for initialization)
         featureManager_.createNewClusters(states_, idxKfRecovery, /*voxelSize=*/0);

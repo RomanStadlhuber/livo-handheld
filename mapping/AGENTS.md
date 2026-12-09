@@ -80,7 +80,7 @@ and variable order are in `benchmarking/LinearSystemExport.hpp`.
 - The factors are linearized again at `theta`. Rows that iSAM2 used before a plane changed in place are lost.
 - Ignore folders with the suffix `.tmp`. They are not complete.
 - A failed export is counted in `run.yaml` and the run continues. A keyframe without an update is in neither counter.
-- Keyframe 0 has the placeholder timestamp `0.0`.
+- Keyframe 0 has the timestamp of the last static IMU sample, where the first IMU factor starts.
 
 ## Evaluation Scripts
 
@@ -101,7 +101,8 @@ mapping/scripts/.venv/bin/python mapping/scripts/evaluate_run.py benchmark_runs/
 ```
 
 The alignment sets the first pose to the first ground-truth pose. There is no least-squares fit, because a fit on the
-static start cannot fix the rotation. Keyframe `0` shows as one unmatched pose.
+static start cannot fix the rotation. Keyframe `0` has no telemetry row, so the script prints one "no telemetry row"
+warning for it.
 
 ### `analyze_linear_systems.py`
 
