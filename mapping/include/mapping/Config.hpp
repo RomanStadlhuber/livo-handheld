@@ -430,6 +430,8 @@ namespace mapping
         // max ICP iterations per scale
         std::vector<int> max_iterations_per_scale = {30, 15, 10};
         double fitness_threshold = 0.3; // min inlier ratio to accept the registration result
+        // scales the prior information Lambda / rmse^2, 3.0 accounts for per-axis noise (rmse^2 ~ 3 sigma^2)
+        double information_scale = 3.0;
     };
 
     inline void declare_config(ScanToMapRegistrationConfig &config)
@@ -443,10 +445,12 @@ namespace mapping
         field(config.max_correspondence_distances, "max_correspondence_distances");
         field(config.max_iterations_per_scale, "max_iterations_per_scale");
         field(config.fitness_threshold, "fitness_threshold");
+        field(config.information_scale, "information_scale");
         check(config.aabb_inflation_margin, GE, 0.0, "aabb_inflation_margin");
         check(config.max_candidates, GT, 0, "max_candidates");
         check(config.cache_voxel_size, GT, 0.0, "cache_voxel_size");
         check(config.fitness_threshold, GT, 0.0, "fitness_threshold");
+        check(config.information_scale, GT, 0.0, "information_scale");
     }
 
     /// @brief Bundle adjustment parameters for submap-level pose graph optimization

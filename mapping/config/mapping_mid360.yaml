@@ -97,4 +97,5 @@ bundle_adjustment:
     max_correspondence_distances: [1.0, 0.5, 0.2] # [m] per ICP scale
     max_iterations_per_scale: [30, 15, 10]
     fitness_threshold: 0.2       # min inlier ratio to accept registration result
+    information_scale: 3.0       # account for per-axis additive noise
 
