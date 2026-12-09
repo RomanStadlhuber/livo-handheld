@@ -9,22 +9,6 @@
 
 namespace mapping
 {
-    namespace
-    {
-        /// @brief Time of the last point in the newest buffered LiDAR scan, if there is one.
-        std::optional<double> newestScanEndTime(Buffers &buffers)
-        {
-            std::lock_guard<std::mutex> lockLidarBuffer(buffers.getMtxLidarBuffer());
-            const std::map<double, std::shared_ptr<LidarData>> &lidarBuffer = buffers.getLidarBuffer();
-            if (lidarBuffer.empty())
-                return std::nullopt;
-            const auto &[tScan, scan] = *lidarBuffer.rbegin();
-            if (scan->offset_times.empty())
-                return tScan;
-            return tScan + *std::max_element(scan->offset_times.begin(), scan->offset_times.end());
-        }
-    } // namespace
-
     ImuFrontend::ImuFrontend()
     {
         auto params = gtsam::PreintegratedCombinedMeasurements::Params::MakeSharedU();
@@ -72,15 +56,31 @@ namespace mapping
         if (!isInitialized_)
             throw std::runtime_error(
                 "::: [ERROR] Tried to preintegrate IMU measurements without initializing the IMU frontend. :::");
-        // read before locking the IMU buffer, so that no two buffer locks are nested here
-        const std::optional<double> tScanEnd = newestScanEndTime(buffers);
-
         // Lock the buffers for accessing values
         std::unique_lock<std::mutex> lockImuBuffer(buffers.getMtxImuBuffer());
         std::map<double, std::shared_ptr<ImuData>> &imuBuffer = buffers.getImuBuffer();
         std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
         // RAII lock, exits with function scope
         std::lock_guard<std::mutex> lockPreintegrationBuffer(buffers.getMtxPreintegrationBuffer());
+
+        std::optional<double> tKeyframeRef = std::nullopt;
+        if (!imuBuffer.empty())
+        {
+            const double tLastImu = imuBuffer.rbegin()->first;
+            std::lock_guard<std::mutex> lockLidarBuffer(buffers.getMtxLidarBuffer());
+            std::map<double, std::shared_ptr<LidarData>> &lidarBuffer = buffers.getLidarBuffer();
+            // find the newest LiDAR scan that is fully covered by IMU scans
+            for (auto itLidar = lidarBuffer.rbegin(); itLidar != lidarBuffer.rend(); itLidar++)
+            {
+                auto const [tScan, scan] = *itLidar;
+                const double tSweepEnd = scan->offset_times.empty() ? tScan : tScan + *scan->offset_times.rbegin();
+                if (tSweepEnd <= tLastImu)
+                {
+                    tKeyframeRef = imuBuffer.lower_bound(tSweepEnd)->first;
+                    break;
+                }
+            }
+        }
 
         // Perform preintegration to decide whether a new keyframe is needed
         // NOTE: the IMU buffer can be empty (multi-threaded executor while CPU under load),
@@ -110,14 +110,14 @@ namespace mapping
         // Points of the newest scan can be newer than the last IMU measurement.
         // Extrapolate to the scan end time with the last IMU measurement held constant (zero-order hold).
         // Integrate on a copy, so that the preintegrator used for the IMU factor stays unchanged.
-        if (tScanEnd && lastImuMeasurement_ && *tScanEnd > states.tLastImu_)
+        if (tKeyframeRef && lastImuMeasurement_ && *tKeyframeRef > states.tLastImu_)
         {
             gtsam::PreintegratedCombinedMeasurements extrapolator{preintegrator_};
             extrapolator.integrateMeasurement(lastImuMeasurement_->acceleration, lastImuMeasurement_->angular_velocity,
-                                              *tScanEnd - states.tLastImu_);
+                                              *tKeyframeRef - states.tLastImu_);
             preintegrationBuffer.insert_or_assign(
-                *tScanEnd, std::make_shared<gtsam::NavState>(
-                               extrapolator.predict(states.getPreintegrationRefState(), states.getCurrentBias())));
+                *tKeyframeRef, std::make_shared<gtsam::NavState>(
+                                   extrapolator.predict(states.getPreintegrationRefState(), states.getCurrentBias())));
         }
         return w_X_propagated;
     }
@@ -153,7 +153,8 @@ namespace mapping
         for (size_t i = 0; i < lidarBuffer.size(); ++i) // in theory "while(true)" but it should be bounded!
         {
             const auto [tScan, scan] = *it;
-            // When the sweep is over - if the LiDAR does not provide scan point times, sweep end coinsists with start
+            // When the sweep is over - if the LiDAR does not provide scan point times, sweep end coinsists with
+            // start
             double tSweepEnd = tScan;
             if (!scan->offset_times.empty())
             {
