@@ -8,16 +8,9 @@
 
 #include <gtsam/slam/PriorFactor.h>
 
-#include <algorithm>
 #include <set>
 
 SETUP_LOGS(DEBUG, "ScanToMapFrontend");
-
-namespace
-{
-    // [m^2], floor on the squared ICP inlier rmse (rmse = 1 cm), avoids an extreme weight for a very small rmse
-    constexpr double MIN_INLIER_RMSE_SQ = 1e-4;
-} // namespace
 
 namespace mapping
 {
@@ -164,22 +157,23 @@ namespace mapping
         /* A left perturbation of world_T_lidar is also a left perturbation of world_T_imu.
          * The prior uses a right (body-frame) perturbation: Exp(xi_w) * T = T * Exp(Ad_{T^-1} xi_w),
          * so the body-frame information is Ad_T^T * Lambda_w * Ad_T with T = world_T_imu_icp.
-         * Open3D assumes 1 m noise per point, scale it by information_scale / rmse^2.
+         *
+         * The information is not scaled by the ICP inlier rmse. Open3D assumes 1 m noise per point,
+         * and a division by rmse^2 (the noise that the residuals suggest) made the prior much stronger.
+         * In the benchmarks, this made the results worse: registrations with low fitness (e.g. in turns)
+         * got a high weight and pulled the state away. The N points are also not independent,
+         * so the information is overconfident already. Without the scaling, the results were better.
          */
         const gtsam::Matrix6 adjoint = icpOut->world_T_imu.AdjointMap();
-        const double rmseSq = std::max(icpOut->result.inlier_rmse_ * icpOut->result.inlier_rmse_, MIN_INLIER_RMSE_SQ);
-        const gtsam::Matrix6 icpInformation =
-            (cfg.information_scale / rmseSq) * (adjoint.transpose() * icpInformationWorld * adjoint);
+        const gtsam::Matrix6 icpInformation = adjoint.transpose() * icpInformationWorld * adjoint;
 
         LOG_MULTI(DEBUG, "scan-to-map ICP result",
                   STREAM("T_pred  t=[" << world_T_imu.translation().transpose() << "]"
                                        << "  rpy=[" << world_T_imu.rotation().rpy().transpose() << "]"),
                   STREAM("T_icp   t=[" << icpOut->world_T_imu.translation().transpose() << "]"
                                        << "  rpy=[" << icpOut->world_T_imu.rotation().rpy().transpose() << "]"));
-        LOG(DEBUG, "scan-to-map ICP inlier_rmse=" << icpOut->result.inlier_rmse_
-                                                  << " information_scale=" << cfg.information_scale);
-        LOG_MULTI(DEBUG, "information matrix (world frame, unscaled)", STREAM(icpInformationWorld.format(MTX_FMT)));
-        LOG_MULTI(DEBUG, "information matrix (IMU body frame, scaled)", STREAM(icpInformation.format(MTX_FMT)));
+        LOG_MULTI(DEBUG, "information matrix (world frame)", STREAM(icpInformationWorld.format(MTX_FMT)));
+        LOG_MULTI(DEBUG, "information matrix (IMU body frame)", STREAM(icpInformation.format(MTX_FMT)));
 
         const auto noiseModel = gtsam::noiseModel::Gaussian::Information(icpInformation);
         return boost::make_shared<gtsam::PriorFactor<gtsam::Pose3>>(X(idxKeyframe), icpOut->world_T_imu, noiseModel);
