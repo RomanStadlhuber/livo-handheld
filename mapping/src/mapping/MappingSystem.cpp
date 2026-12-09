@@ -252,30 +252,17 @@ namespace mapping
 
     void MappingSystem::track()
     {
-        // early return if the scan has arrived before IMU messages,
-        // meaning we need to wait until IMU readings go past the first sweep
-        // TODO: when it works, move this to a function!
-        {
-            std::lock_guard lockImuBuffer(buffers_.getMtxImuBuffer()), lockLidarBuffer(buffers_.getMtxLidarBuffer());
-            std::map<double, std::shared_ptr<LidarData>> &lidarBuffer = buffers_.getLidarBuffer();
-            std::map<double, std::shared_ptr<ImuData>> &imuBuffer = buffers_.getImuBuffer();
-            auto const [tOldestScan, oldestScan] = *lidarBuffer.begin();
-            if (!oldestScan->offset_times.empty())
-            {
-                const double tSweepEnd = tOldestScan + *oldestScan->offset_times.rbegin();
-                // check whether we already have IMU data up to and including the latest sweep timestamp ..
-                auto const itFirstImuAfterScanEnds = imuBuffer.lower_bound(tSweepEnd);
-                // .. if not, return early and wait for the next update
-                if (itFirstImuAfterScanEnds == imuBuffer.end())
-                    return;
-            }
-        }
-
         /* Preintegrate all buffered IMU measurements and propagate the navigation state.
          * Modifies imuFrontend_ (preintegrator), buffers_ (clears IMU buffer),
          * and states_ (updates tLastImu_).
          */
-        gtsam::NavState w_X_propagated = imuFrontend_.preintegrateIMU(states_, buffers_);
+        std::optional<gtsam::NavState> preintegratedState = imuFrontend_.preintegrateIMU(states_, buffers_);
+        // return early when there is no IMU data to preintegrate up to,
+        // this only happens when IMU is not arriving or hasn't arrived up to the sweep end time
+        if (!preintegratedState.has_value())
+            return;
+
+        const gtsam::NavState w_X_propagated = *preintegratedState;
 
         // check if motion since last keyframe exceeds thresholds
         // use IMU poses on both sides so the extrinsic rotation does not bias the angle diff

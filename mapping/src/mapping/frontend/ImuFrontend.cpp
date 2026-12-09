@@ -51,7 +51,7 @@ namespace mapping
         isInitialized_ = true;
     }
 
-    gtsam::NavState ImuFrontend::preintegrateIMU(const States &states, Buffers &buffers)
+    std::optional<gtsam::NavState> ImuFrontend::preintegrateIMU(const States &states, Buffers &buffers)
     {
         if (!isInitialized_)
             throw std::runtime_error(
@@ -59,10 +59,6 @@ namespace mapping
         // Lock the buffers for accessing values
         std::unique_lock<std::mutex> lockImuBuffer(buffers.getMtxImuBuffer());
         std::map<double, std::shared_ptr<ImuData>> &imuBuffer = buffers.getImuBuffer();
-        std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
-        // RAII lock, exits with function scope
-        std::lock_guard<std::mutex> lockPreintegrationBuffer(buffers.getMtxPreintegrationBuffer());
-
         std::optional<double> tKeyframeRef = std::nullopt;
         if (!imuBuffer.empty())
         {
@@ -81,44 +77,44 @@ namespace mapping
                 }
             }
         }
+        else
+            return std::nullopt;
 
+        std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
+        // RAII lock, exits with function scope
+        std::lock_guard<std::mutex> lockPreintegrationBuffer(buffers.getMtxPreintegrationBuffer());
         // Perform preintegration to decide whether a new keyframe is needed
         // NOTE: the IMU buffer can be empty (multi-threaded executor while CPU under load),
         // the scan end extrapolation below must still run in that case
-        for (auto imuIt = imuBuffer.begin(); imuIt != imuBuffer.end(); ++imuIt)
+        if (tKeyframeRef.has_value())
         {
-            const auto [timestamp, u] = *imuIt;
-            const double dt =
-                imuIt == imuBuffer.begin() ? timestamp - states.tLastImu_ : timestamp - std::prev(imuIt)->first;
-            // Integrate measurement
-            preintegrator_.integrateMeasurement(u->acceleration, u->angular_velocity, dt);
-            lastImuMeasurement_ = u;
-            const gtsam::NavState w_X_propagated =
-                preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
-            preintegrationBuffer.insert({timestamp, std::make_shared<gtsam::NavState>(w_X_propagated)});
+            for (auto imuIt = imuBuffer.begin(); imuIt != imuBuffer.upper_bound(*tKeyframeRef); ++imuIt)
+            {
+                const auto [timestamp, u] = *imuIt;
+                const double dt =
+                    imuIt == imuBuffer.begin() ? timestamp - states.tLastImu_ : timestamp - std::prev(imuIt)->first;
+                // Integrate measurement
+                preintegrator_.integrateMeasurement(u->acceleration, u->angular_velocity, dt);
+                lastImuMeasurement_ = u;
+                const gtsam::NavState w_X_propagated =
+                    preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
+                preintegrationBuffer.insert({timestamp, std::make_shared<gtsam::NavState>(w_X_propagated)});
+            }
         }
-
         // Save last imu timestamp and clear the buffer
-        if (!imuBuffer.empty())
-            states.setLastImuTime(imuBuffer.rbegin()->first);
-        imuBuffer.clear();
+        if (tKeyframeRef.has_value())
+        {
+            // inform the system about the last processed IMU-time
+            states.setLastImuTime(*tKeyframeRef);
+            // clear processed IMU data from the buffer
+            imuBuffer.erase(imuBuffer.begin(), imuBuffer.upper_bound(*tKeyframeRef));
+        }
+        else
+            return std::nullopt;
         lockImuBuffer.unlock();
         const gtsam::NavState w_X_propagated =
             preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
         preintegrationBuffer.insert({states.tLastImu_, std::make_shared<gtsam::NavState>(w_X_propagated)});
-
-        // Points of the newest scan can be newer than the last IMU measurement.
-        // Extrapolate to the scan end time with the last IMU measurement held constant (zero-order hold).
-        // Integrate on a copy, so that the preintegrator used for the IMU factor stays unchanged.
-        if (tKeyframeRef && lastImuMeasurement_ && *tKeyframeRef > states.tLastImu_)
-        {
-            gtsam::PreintegratedCombinedMeasurements extrapolator{preintegrator_};
-            extrapolator.integrateMeasurement(lastImuMeasurement_->acceleration, lastImuMeasurement_->angular_velocity,
-                                              *tKeyframeRef - states.tLastImu_);
-            preintegrationBuffer.insert_or_assign(
-                *tKeyframeRef, std::make_shared<gtsam::NavState>(
-                                   extrapolator.predict(states.getPreintegrationRefState(), states.getCurrentBias())));
-        }
         return w_X_propagated;
     }
 

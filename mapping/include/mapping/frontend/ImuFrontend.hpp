@@ -42,7 +42,7 @@ namespace mapping
         /// @param states The current system states, used for preintegrator reset and bias updates.
         /// @param buffers The system buffers, used to access the IMU buffer and clear it
         /// @return A NavState containing the preintegrated pose and velocity.
-        gtsam::NavState preintegrateIMU(const States &states, Buffers &buffers);
+        std::optional<gtsam::NavState> preintegrateIMU(const States &states, Buffers &buffers);
 
         /// @brief Undistort all scans based on previous motion and store them to the pointcloud buffer.
         ///
