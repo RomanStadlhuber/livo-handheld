@@ -232,7 +232,7 @@ namespace mapping
                                           << " m/s^2, initial accelerometer bias = " << accBiasMean.transpose());
         gtsam::imuBias::ConstantBias priorImuBias{accBiasMean, gyroBiasMean};
         // modifies imuFrontend_: calibrates preintegrator noise and resets with computed bias
-        imuFrontend_.initializeFromStatic(accDensity, gyroDensity, priorImuBias);
+        imuFrontend_.initializeFromStatic(accDensity, gyroDensity, priorImuBias, std::prev(imuBufferEndIt)->first);
         states_.setCurrentBias(priorImuBias);
         gtsam::NavState x0{w_T_i0, gtsam::Vector3::Zero()};
         // build prior factors for the first keyframe
@@ -258,7 +258,7 @@ namespace mapping
          * Modifies imuFrontend_ (preintegrator), buffers_ (clears IMU buffer),
          * and states_ (updates tLastImu_).
          */
-        std::optional<gtsam::NavState> preintegratedState = imuFrontend_.preintegrateIMU(states_, buffers_);
+        std::optional<gtsam::NavState> preintegratedState = imuFrontend_.preintegrateIMU(states_, buffers_, config_);
         // return early when there is no IMU data to preintegrate up to,
         // this only happens when IMU is not arriving or hasn't arrived up to the sweep end time
         if (!preintegratedState.has_value())
@@ -316,6 +316,8 @@ namespace mapping
             states_.createKeyframeSubmap(states_.getCurrentState().pose(), states_.tLastScan_, ptrNewSubmapVoxelized);
         LOG_STAMPED(INFO, states_.tLastScan_, "identified keyframe, creating submap [" << idxKeyframe << "]");
         BENCH_KEYFRAME_PROBE(idxKeyframe); // benchmark build only: records this keyframe's telemetry on scope exit
+        // cleared here, so that an early return (lost tracking) does not keep the value of the previous keyframe
+        lastWindowStatic_ = false;
 
         // update the adaptive voxel size controller after the warmup period has expired
         if (idxKeyframe > 5)
@@ -376,6 +378,12 @@ namespace mapping
             featureFactors.add(*registrationPrior);
 
         gtsam::CombinedImuFactor imuFactor = imuFrontend_.createPreintegrationFactor(idxKeyframe - 1, idxKeyframe);
+
+        // zero-velocity update over the IMU window before this keyframe
+        const auto &zvuConfig = config_.imu_frontend.zero_velocity_update;
+        lastWindowStatic_ = imuFrontend_.detectZeroVelocity(zvuConfig);
+        if (zvuConfig.enabled && lastWindowStatic_)
+            featureFactors.push_back(imuFrontend_.createZeroVelocityFactors(idxKeyframe - 1, idxKeyframe, zvuConfig));
 
         /* Run iSAM2 update, extract state estimate, and update all keyframe submap poses.
          * Modifies states_: smootherEstimate, currentState, currentBias,

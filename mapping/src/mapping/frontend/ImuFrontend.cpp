@@ -3,8 +3,14 @@
 #include <gtsam/geometry/Pose3.h>
 #include <mapping/frontend/ImuFrontend.hpp>
 #include <mapping/helpers.hpp> // Scan2PCD, scanEndTime
+#include <mapping/logging.hpp>
 
+#include <gtsam/slam/BetweenFactor.h>
+#include <gtsam/slam/PriorFactor.h>
+#include <algorithm>
 #include <optional>
+
+SETUP_LOGS(DEBUG, "ImuFrontend");
 
 namespace mapping
 {
@@ -40,17 +46,19 @@ namespace mapping
 
     void ImuFrontend::initializeFromStatic(const Eigen::Vector3d &accNoiseDensity,
                                            const Eigen::Vector3d &gyroNoiseDensity,
-                                           const gtsam::imuBias::ConstantBias &initialBias)
+                                           const gtsam::imuBias::ConstantBias &initialBias, double tPreintegrationStart)
     {
         if (isInitialized_)
             throw std::runtime_error("::: [ERROR] Tried to initialize (static) IMU frontend twice. :::");
         preintegrator_.params()->accelerometerCovariance = accNoiseDensity.asDiagonal();
         preintegrator_.params()->gyroscopeCovariance = gyroNoiseDensity.asDiagonal();
         preintegrator_.resetIntegrationAndSetBias(initialBias);
+        tSamplesComplete_ = tPreintegrationStart;
         isInitialized_ = true;
     }
 
-    std::optional<gtsam::NavState> ImuFrontend::preintegrateIMU(const States &states, Buffers &buffers)
+    std::optional<gtsam::NavState> ImuFrontend::preintegrateIMU(const States &states, Buffers &buffers,
+                                                                const MappingConfig &config)
     {
         if (!isInitialized_)
             throw std::runtime_error(
@@ -93,6 +101,8 @@ namespace mapping
                     imuIt == imuBuffer.begin() ? timestamp - states.tLastImu_ : timestamp - std::prev(imuIt)->first;
                 // Integrate measurement
                 preintegrator_.integrateMeasurement(u->acceleration, u->angular_velocity, dt);
+                // raw samples: a constant bias does not change the std
+                zeroVelocitySamples_.push_back({timestamp, *u});
                 const gtsam::NavState w_X_propagated =
                     preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
                 preintegrationBuffer.insert({timestamp, std::make_shared<gtsam::NavState>(w_X_propagated)});
@@ -103,6 +113,13 @@ namespace mapping
         {
             // inform the system about the last processed IMU-time
             states.setLastImuTime(*tKeyframeRef);
+            // keep the zero-velocity window
+            const double tKeep = *tKeyframeRef - config.imu_frontend.zero_velocity_update.window_duration;
+            while (!zeroVelocitySamples_.empty() && zeroVelocitySamples_.front().timestamp < tKeep)
+            {
+                tSamplesComplete_ = zeroVelocitySamples_.front().timestamp;
+                zeroVelocitySamples_.pop_front();
+            }
             // clear processed IMU data from the buffer
             imuBuffer.erase(imuBuffer.begin(), imuBuffer.upper_bound(*tKeyframeRef));
         }
@@ -125,6 +142,82 @@ namespace mapping
         preintegrationBuffer.clear();
         preintegrationBuffer.insert(
             {states.tLastImu_, std::make_shared<gtsam::NavState>(states.getPreintegrationRefState())});
+    }
+
+    bool ImuFrontend::isWindowStatic(double tWindowStart, const ZeroVelocityUpdateConfig &config) const
+    {
+        if (zeroVelocitySamples_.size() < 2)
+        {
+            LOG(DEBUG, "zero-velocity test: " << zeroVelocitySamples_.size() << " samples, static: 0");
+            return false;
+        }
+        const double tEnd = zeroVelocitySamples_.back().timestamp;
+        // the window (tWindowStart, tEnd] needs all samples after its start, a check on the oldest sample time
+        // with a tolerance of one IMU period fails on timestamp jitter
+        const bool isCovered = tWindowStart >= tSamplesComplete_;
+        // first sample in (tWindowStart, tEnd]
+        const auto itStart =
+            std::partition_point(zeroVelocitySamples_.begin(), zeroVelocitySamples_.end(),
+                                 [tWindowStart](const ImuDataStamped &s) { return s.timestamp <= tWindowStart; });
+        const auto n = std::distance(itStart, zeroVelocitySamples_.end());
+        Eigen::Vector3d accStd = Eigen::Vector3d::Zero(), gyroStd = Eigen::Vector3d::Zero();
+        if (n >= 2)
+        {
+            // two-pass: mean first, then the squared deviations (no precision loss on the gravity axis)
+            Eigen::Vector3d accMean = Eigen::Vector3d::Zero(), gyroMean = Eigen::Vector3d::Zero();
+            for (auto it = itStart; it != zeroVelocitySamples_.end(); ++it)
+            {
+                accMean += it->imu.acceleration;
+                gyroMean += it->imu.angular_velocity;
+            }
+            accMean /= static_cast<double>(n);
+            gyroMean /= static_cast<double>(n);
+            for (auto it = itStart; it != zeroVelocitySamples_.end(); ++it)
+            {
+                accStd += (it->imu.acceleration - accMean).cwiseAbs2();
+                gyroStd += (it->imu.angular_velocity - gyroMean).cwiseAbs2();
+            }
+            accStd = (accStd / static_cast<double>(n - 1)).cwiseSqrt();
+            gyroStd = (gyroStd / static_cast<double>(n - 1)).cwiseSqrt();
+        }
+        const bool isStatic = isCovered && n >= 2 && (gyroStd.array() < config.gyro_std_threshold).all() &&
+                              accStd.head<2>().maxCoeff() < config.acc_std_threshold;
+        LOG(DEBUG, "zero-velocity test: window "
+                       << std::fixed << tWindowStart << " to " << tEnd << std::defaultfloat << " ("
+                       << tEnd - tWindowStart << " s), " << n << " samples, covered: " << isCovered << ", gyro std "
+                       << gyroStd.transpose() << " acc std " << accStd.transpose() << ", static: " << isStatic);
+        return isStatic;
+    }
+
+    bool ImuFrontend::detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const
+    {
+        if (zeroVelocitySamples_.empty())
+        {
+            LOG(DEBUG, "zero-velocity test: no samples, static: 0");
+            return false;
+        }
+        return isWindowStatic(zeroVelocitySamples_.back().timestamp - config.window_duration, config);
+    }
+
+    gtsam::NonlinearFactorGraph ImuFrontend::createZeroVelocityFactors(const uint32_t &idxPrevKeyframe,
+                                                                       const uint32_t &idxCurrKeyframe,
+                                                                       const ZeroVelocityUpdateConfig &config) const
+    {
+        gtsam::NonlinearFactorGraph graph;
+        // same as PA-LVIO (ZERO_VELOCITY_STD)
+        const auto velocityNoise = gtsam::noiseModel::Isotropic::Sigma(3, 0.03);
+        graph.addPrior<gtsam::Vector3>(V(idxCurrKeyframe), gtsam::Vector3::Zero(), velocityNoise);
+        if (config.constrain_pose)
+        {
+            // same as Kimera-VIO (no_motion_rotation_precision 1e4, no_motion_position_precision 1e3)
+            // sigma order is [rotation, translation]
+            gtsam::Vector6 sigmas;
+            sigmas << gtsam::Vector3::Constant(0.01), gtsam::Vector3::Constant(1.0 / std::sqrt(1000.0));
+            graph.emplace_shared<gtsam::BetweenFactor<gtsam::Pose3>>(X(idxPrevKeyframe), X(idxCurrKeyframe),
+                                                                     gtsam::Pose3::Identity(),
+                                                                     gtsam::noiseModel::Diagonal::Sigmas(sigmas));
+        }
+        return graph;
     }
 
     void ImuFrontend::undistortScans(States &states, Buffers &buffers, const MappingConfig &config)

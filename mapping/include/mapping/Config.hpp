@@ -228,6 +228,30 @@ namespace mapping
         check(config.isam2_relinearize_threshold, GT, 0.0, "isam2_relinearize_threshold");
     }
 
+    /// @brief Zero-velocity update at keyframes where the IMU shows a static platform
+    struct ZeroVelocityUpdateConfig
+    {
+        bool enabled = true;              // detect a static IMU window before each keyframe and add a velocity prior
+        bool constrain_pose = false;      // also add an identity between-pose factor on X(k-1), X(k)
+        double gyro_std_threshold = 0.01; // [rad/s], all axes
+        double acc_std_threshold = 0.1;   // [m/s^2], x/y axes
+        double window_duration = 0.5;     // [s], length of the IMU window for the test
+    };
+
+    inline void declare_config(ZeroVelocityUpdateConfig &config)
+    {
+        using namespace config;
+        name("ZeroVelocityUpdateConfig");
+        field(config.enabled, "enabled");
+        field(config.constrain_pose, "constrain_pose");
+        field(config.gyro_std_threshold, "gyro_std_threshold", "rad/s");
+        field(config.acc_std_threshold, "acc_std_threshold", "m/s^2");
+        field(config.window_duration, "window_duration", "s");
+        check(config.gyro_std_threshold, GT, 0.0, "gyro_std_threshold");
+        check(config.acc_std_threshold, GT, 0.0, "acc_std_threshold");
+        check(config.window_duration, GT, 0.0, "window_duration");
+    }
+
     /// @brief IMU noise parameters
     struct ImuFrontendConfig
     {
@@ -236,6 +260,7 @@ namespace mapping
         /// sensor's internal filter. Zero disables the floor.
         Eigen::Vector3d accelerometer_noise_density_floor{0, 0, 0}; // [(m/s^2)^2/Hz]
         Eigen::Vector3d gyroscope_noise_density_floor{0, 0, 0};     // [(rad/s)^2/Hz]
+        ZeroVelocityUpdateConfig zero_velocity_update;
     };
 
     inline void declare_config(ImuFrontendConfig &config)
@@ -244,6 +269,7 @@ namespace mapping
         name("ImuFrontendConfig");
         field(config.accelerometer_noise_density_floor, "accelerometer_noise_density_floor", "(m/s^2)^2/Hz");
         field(config.gyroscope_noise_density_floor, "gyroscope_noise_density_floor", "(rad/s)^2/Hz");
+        field(config.zero_velocity_update, "zero_velocity_update");
         check(config.accelerometer_noise_density_floor.minCoeff(), GE, 0.0, "accelerometer_noise_density_floor");
         check(config.gyroscope_noise_density_floor.minCoeff(), GE, 0.0, "gyroscope_noise_density_floor");
     }
