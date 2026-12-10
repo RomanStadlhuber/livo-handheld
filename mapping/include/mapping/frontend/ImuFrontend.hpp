@@ -9,6 +9,8 @@
 #include <gtsam/navigation/ImuFactor.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 
+#include <deque>
+
 #include <mapping/types.hpp>
 #include <mapping/Buffers.hpp>
 #include <mapping/States.hpp>
@@ -30,8 +32,9 @@ namespace mapping
         /// @param accNoiseDensity Per-axis continuous-time accelerometer white noise density [(m/s^2)^2/Hz].
         /// @param gyroNoiseDensity Per-axis continuous-time gyroscope white noise density [(rad/s)^2/Hz].
         /// @param initialBias Initial bias estimate from the static period (accelerometer and gyroscope).
+        /// @param tPreintegrationStart Time of the last static IMU sample, where the first preintegration starts.
         void initializeFromStatic(const Eigen::Vector3d &accNoiseDensity, const Eigen::Vector3d &gyroNoiseDensity,
-                                  const gtsam::imuBias::ConstantBias &initialBias);
+                                  const gtsam::imuBias::ConstantBias &initialBias, double tPreintegrationStart);
 
         /// @brief Gravity magnitude [m/s^2] that the preintegrator assumes in the navigation frame.
         double getGravityMagnitude() const { return preintegrator_.params()->n_gravity.norm(); }
@@ -40,10 +43,13 @@ namespace mapping
         /// @details The reference time is the first IMU timestamp at or after the sweep end of the newest LiDAR scan
         /// that the IMU buffer covers. Buffers the predicted state at every integrated IMU timestamp for scan
         /// undistortion and sets the last IMU time to the reference time. Later IMU samples stay in the buffer.
+        /// Also appends each integrated raw sample to the zero-velocity sample window.
         /// @param states The current system states, used for preintegrator reset and bias updates.
         /// @param buffers The system buffers, used to access the IMU buffer and clear it
+        /// @param config The system config, used for the zero-velocity window duration.
         /// @return The preintegrated state at the reference time, or nullopt if no scan is covered by IMU data yet.
-        std::optional<gtsam::NavState> preintegrateIMU(const States &states, Buffers &buffers);
+        std::optional<gtsam::NavState> preintegrateIMU(const States &states, Buffers &buffers,
+                                                       const MappingConfig &config);
 
         /// @brief Undistort all scans based on previous motion and store them to the pointcloud buffer.
         ///
@@ -57,6 +63,8 @@ namespace mapping
         /// @details At this point, the States should have been updated from the smoother estimate already.
         /// Also replaces the preintegration buffer with the new reference state at the last IMU time,
         /// so that no prediction from the previous reference state is used for undistortion.
+        /// Stores the last IMU time as the start of the next preintegration. Does not clear the zero-velocity sample
+        /// window, which crosses keyframe boundaries on purpose.
         /// @param states The current system states, used for preintegrator reset and bias updates.
         /// @param buffers The system buffers, used to reset the preintegration buffer.
         void resetPreintegrator(const States &states, Buffers &buffers);
@@ -70,43 +78,46 @@ namespace mapping
                                             V(idxCurrKeyframe), B(idxPrevKeyframe), B(idxCurrKeyframe), preintegrator_);
         };
 
-        /// @brief Decide if the IMU samples of the current keyframe interval show a static platform.
-        /// @details Static if the gyro std is below the threshold on all axes and the accelerometer std is below the
-        /// threshold on x/y (PA-LVIO `detectZeroVelocity`), and the interval is at least `min_duration` long.
-        /// Logs one DEBUG line with the statistics and the decision. Does not depend on `enabled`.
-        bool detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const;
+        /// @brief Result of the zero-velocity test at a keyframe.
+        struct ZeroVelocityTest
+        {
+            /// The window (t_k - T, t_k] is static: add the velocity prior on `V(k)`.
+            bool velocity{false};
+            /// The velocity test passes and the window (min(t_k - T, t_{k-1}), t_k] is static too, so the platform
+            /// rested over the full keyframe interval: add the identity between-pose factor. Only tested with
+            /// `constrain_pose`.
+            bool pose{false};
+        };
 
-        /// @brief Zero-velocity prior on `V(idxCurr)` and, with `constrain_pose`, an identity between-pose factor on
+        /// @brief Decide if the raw IMU samples before the last preintegrated sample t_k show a static platform.
+        /// @details A window is static if the gyro std is below the threshold on all axes and the accelerometer std is
+        /// below the threshold on x/y (PA-LVIO `detectZeroVelocity`). The test fails if the sample window does not
+        /// reach back to the window start (one IMU period of tolerance), e.g. right after initialization.
+        /// The window length T is `window_duration` and does not depend on the keyframe spacing.
+        /// Logs one DEBUG line per tested window. Does not depend on `enabled`.
+        ZeroVelocityTest detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const;
+
+        /// @brief Zero-velocity prior on `V(idxCurr)` and, with `addPoseFactor`, an identity between-pose factor on
         /// `X(idxPrev)`, `X(idxCurr)`.
         gtsam::NonlinearFactorGraph createZeroVelocityFactors(const uint32_t &idxPrevKeyframe,
                                                               const uint32_t &idxCurrKeyframe,
-                                                              const ZeroVelocityUpdateConfig &config) const;
+                                                              bool addPoseFactor) const;
 
     private:
-        /// @brief Running per-axis statistics (Welford) of the raw IMU samples since the last preintegrator reset.
-        struct InertialMeasurementStatistics
+        /// @brief Raw IMU sample for the zero-velocity test.
+        struct ImuSample
         {
-            std::size_t n{0};
-            Eigen::Vector3d mean{Eigen::Vector3d::Zero()};
-            Eigen::Vector3d m2{Eigen::Vector3d::Zero()}; // sum of squared deviations from the mean, per axis
-
-            void add(const Eigen::Vector3d &x)
-            {
-                ++n;
-                const Eigen::Vector3d delta = x - mean;
-                mean += delta / static_cast<double>(n);
-                m2 += delta.cwiseProduct(x - mean);
-            }
-            void reset() { *this = InertialMeasurementStatistics{}; }
-            Eigen::Vector3d stddev() const
-            {
-                if (n < 2)
-                    return Eigen::Vector3d::Zero();
-                return (m2 / static_cast<double>(n - 1)).cwiseSqrt();
-            }
+            double t;
+            Eigen::Vector3d acc, gyro;
         };
 
-        InertialMeasurementStatistics accStats_, gyroStats_;
+        /// @brief Static test over the samples in (tWindowStart, back().t] of the sample window.
+        bool isWindowStatic(double tWindowStart, const ZeroVelocityUpdateConfig &config, const char *label) const;
+
+        /// @brief Raw IMU samples in time order. Covers at least `window_duration` and the current keyframe interval.
+        std::deque<ImuSample> zeroVelocitySamples_;
+        /// @brief Start time t_{k-1} of the current preintegration (last IMU time at the previous reset).
+        double tPreintegrationStart_{0};
         /// @brief The GTSAM IMU preintegrator (Z-up).
         gtsam::PreintegratedCombinedMeasurements preintegrator_;
         /// @brief Whether the IMU frontend was bootstrapped with values from system initialization yet.

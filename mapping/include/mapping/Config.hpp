@@ -231,11 +231,12 @@ namespace mapping
     /// @brief Zero-velocity update at keyframes where the IMU shows a static platform
     struct ZeroVelocityUpdateConfig
     {
-        bool enabled = true;              // detect static keyframe intervals and add a velocity prior
-        bool constrain_pose = false;      // also add an identity between-pose factor on X(k-1), X(k)
+        bool enabled = true;              // detect a static IMU window before each keyframe and add a velocity prior
+        bool constrain_pose = false;      // also add an identity between-pose factor on X(k-1), X(k) if the
+                                          // full keyframe interval is static too
         double gyro_std_threshold = 0.01; // [rad/s], all axes
         double acc_std_threshold = 0.1;   // [m/s^2], x/y axes
-        double min_duration = 0.5;        // [s], min keyframe interval length for the test
+        double window_duration = 0.5;     // [s], length of the IMU window for the test
     };
 
     inline void declare_config(ZeroVelocityUpdateConfig &config)
@@ -246,10 +247,10 @@ namespace mapping
         field(config.constrain_pose, "constrain_pose");
         field(config.gyro_std_threshold, "gyro_std_threshold", "rad/s");
         field(config.acc_std_threshold, "acc_std_threshold", "m/s^2");
-        field(config.min_duration, "min_duration", "s");
+        field(config.window_duration, "window_duration", "s");
         check(config.gyro_std_threshold, GT, 0.0, "gyro_std_threshold");
         check(config.acc_std_threshold, GT, 0.0, "acc_std_threshold");
-        check(config.min_duration, GE, 0.0, "min_duration");
+        check(config.window_duration, GT, 0.0, "window_duration");
     }
 
     /// @brief IMU noise parameters

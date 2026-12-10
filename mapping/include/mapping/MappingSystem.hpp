@@ -189,7 +189,7 @@ namespace mapping
         gtsam::Pose3 imu_T_lidar_;
 
         /// @brief Result of the zero-velocity test at the newest keyframe, also read by the benchmark telemetry.
-        bool lastIntervalStatic_{false};
+        bool lastWindowStatic_{false};
 
 #ifdef MAPPING_BENCHMARKING
         /// @brief Finished keyframe telemetry rows, filled by `KeyframeProbe`, drained by `takeTelemetry()`.
