@@ -175,8 +175,7 @@ namespace mapping
                                        << "  rpy=[" << world_T_imu.rotation().rpy().transpose() << "]"),
                   STREAM("T_icp   t=[" << icpOut->world_T_imu.translation().transpose() << "]"
                                        << "  rpy=[" << icpOut->world_T_imu.rotation().rpy().transpose() << "]"));
-        LOG_MULTI(DEBUG, "information matrix (world frame)", STREAM(icpInformationWorld.format(MTX_FMT)));
-        LOG_MULTI(DEBUG, "information matrix (IMU body frame)", STREAM(icpInformation.format(MTX_FMT)));
+        LOG_MULTI(DEBUG, "information matrix", STREAM(icpInformation.format(MTX_FMT)));
 
         const auto noiseModel = gtsam::noiseModel::Gaussian::Information(icpInformation);
         return boost::make_shared<gtsam::PriorFactor<gtsam::Pose3>>(X(idxKeyframe), icpOut->world_T_imu, noiseModel);
