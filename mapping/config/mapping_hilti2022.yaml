@@ -19,7 +19,9 @@ imu_frontend:
   gyroscope_noise_density_floor: [5.9705e-8, 5.9705e-8, 5.9705e-8] # [(rad/s)^2/Hz]
   zero_velocity_update:
     enabled: true # detect static keyframe intervals and add a velocity prior
-    constrain_pose: false # also add an identity between-pose factor on X(k-1), X(k)
+    # also add an identity between-pose factor on X(k-1), X(k)
+    # exp14 A/B (3 configs): the pose factor gave no gain at the rests and no later APE 1 m time, so off
+    constrain_pose: false
     gyro_std_threshold: 0.01 # [rad/s], all axes, same as PA-LVIO
     acc_std_threshold: 0.1 # [m/s^2], x/y axes, same as PA-LVIO
     min_duration: 0.5 # [s], min keyframe interval length for the test
