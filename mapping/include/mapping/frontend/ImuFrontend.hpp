@@ -98,7 +98,7 @@ namespace mapping
                 m2 += delta.cwiseProduct(x - mean);
             }
             void reset() { *this = InertialMeasurementStatistics{}; }
-            Eigen::Vector3d std() const
+            Eigen::Vector3d stddev() const
             {
                 if (n < 2)
                     return Eigen::Vector3d::Zero();

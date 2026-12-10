@@ -141,7 +141,7 @@ namespace mapping
     bool ImuFrontend::detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const
     {
         const double duration = preintegrator_.deltaTij();
-        const Eigen::Vector3d accStd = accStats_.std(), gyroStd = gyroStats_.std();
+        const Eigen::Vector3d accStd = accStats_.stddev(), gyroStd = gyroStats_.stddev();
         const bool isStatic = duration >= config.min_duration && accStats_.n >= 2 &&
                               (gyroStd.array() < config.gyro_std_threshold).all() &&
                               accStd.head<2>().maxCoeff() < config.acc_std_threshold;
