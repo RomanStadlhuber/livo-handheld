@@ -140,7 +140,7 @@ namespace mapping
         /// create keyframes, track clusters, and optimize the factor graph.
         void track();
 
-        /// @brief Attempty to recover the full system state  using the `RecoveryFrontend`.
+        /// @brief Attempty to recover the full syst/em state  using the `RecoveryFrontend`.
         ///
         /// If recovery is successful, it will re-initialize at the recovered state so that
         /// the system can keep tracking.
@@ -189,7 +189,7 @@ namespace mapping
         gtsam::Pose3 imu_T_lidar_;
 
         /// @brief Result of the zero-velocity test at the newest keyframe, also read by the benchmark telemetry.
-        bool lastWindowStatic_{false};
+        bool lastWindowStatic_{false}; // TODO: when we remove ZUPT labels from telemetry, remove this member too
 
 #ifdef MAPPING_BENCHMARKING
         /// @brief Finished keyframe telemetry rows, filled by `KeyframeProbe`, drained by `takeTelemetry()`.
