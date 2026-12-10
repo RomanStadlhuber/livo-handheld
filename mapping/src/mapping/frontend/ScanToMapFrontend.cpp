@@ -159,13 +159,13 @@ namespace mapping
          * so the body-frame information is Ad_T^T * Lambda_w * Ad_T.
          * T = icpOut->world_T_imu (the ICP pose, which is also the prior mean).
          *
-         * The information is not scaled by the ICP inlier rmse. Open3D assumes 1 m noise per point.
-         * A division by rmse^2 (the noise that the residuals suggest) made the prior too strong
-         * for scales near the theoretical value. In the benchmarks, this made the results worse:
-         * registrations with low fitness (for example in turns) got a high weight
-         * and pulled the state away. The scan points are also not independent,
-         * so the information is overconfident already. Without the scaling, the results were better.
-         * This does not cover a much smaller scale. That case was not rejected.
+         * No scaling by the ICP inlier rmse:
+         * - Open3D assumes 1 m noise per point
+         * - division by rmse^2 (the noise from the residuals): much stronger prior near the theoretical scale
+         * - low-fitness registrations (for example in turns) then get a high weight and pull the state away
+         * - scan points are not independent, so the information is already overconfident
+         * - benchmarks: better results without the scaling
+         * - a much smaller scale is not rejected
          */
         const gtsam::Matrix6 adjoint = icpOut->world_T_imu.AdjointMap();
         const gtsam::Matrix6 icpInformation = adjoint.transpose() * icpInformationWorld * adjoint;
