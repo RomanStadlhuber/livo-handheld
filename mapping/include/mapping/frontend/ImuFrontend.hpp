@@ -91,8 +91,8 @@ namespace mapping
 
         /// @brief Decide if the raw IMU samples before the last preintegrated sample t_k show a static platform.
         /// @details A window is static if the gyro std is below the threshold on all axes and the accelerometer std is
-        /// below the threshold on x/y (PA-LVIO `detectZeroVelocity`). The test fails if the sample window does not
-        /// reach back to the window start (one IMU period of tolerance), e.g. right after initialization.
+        /// below the threshold on x/y (PA-LVIO `detectZeroVelocity`). The test fails if the sample buffer does not
+        /// hold all samples after the window start, e.g. right after initialization.
         /// The window length T is `window_duration` and does not depend on the keyframe spacing.
         /// Logs one DEBUG line per tested window. Does not depend on `enabled`.
         ZeroVelocityTest detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const;
@@ -118,6 +118,9 @@ namespace mapping
         std::deque<ImuSample> zeroVelocitySamples_;
         /// @brief Start time t_{k-1} of the current preintegration (last IMU time at the previous reset).
         double tPreintegrationStart_{0};
+        /// @brief The sample buffer holds all integrated samples after this time: the preintegration start at
+        /// initialization, then the newest removed sample.
+        double tSamplesComplete_{0};
         /// @brief The GTSAM IMU preintegrator (Z-up).
         gtsam::PreintegratedCombinedMeasurements preintegrator_;
         /// @brief Whether the IMU frontend was bootstrapped with values from system initialization yet.

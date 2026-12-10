@@ -55,6 +55,7 @@ namespace mapping
         preintegrator_.params()->gyroscopeCovariance = gyroNoiseDensity.asDiagonal();
         preintegrator_.resetIntegrationAndSetBias(initialBias);
         tPreintegrationStart_ = tPreintegrationStart;
+        tSamplesComplete_ = tPreintegrationStart;
         isInitialized_ = true;
     }
 
@@ -118,7 +119,10 @@ namespace mapping
             const double tKeep = std::min(*tKeyframeRef - config.imu_frontend.zero_velocity_update.window_duration,
                                           tPreintegrationStart_);
             while (!zeroVelocitySamples_.empty() && zeroVelocitySamples_.front().t < tKeep)
+            {
+                tSamplesComplete_ = zeroVelocitySamples_.front().t;
                 zeroVelocitySamples_.pop_front();
+            }
             // clear processed IMU data from the buffer
             imuBuffer.erase(imuBuffer.begin(), imuBuffer.upper_bound(*tKeyframeRef));
         }
@@ -153,10 +157,10 @@ namespace mapping
                 "zero-velocity test (" << label << "): " << zeroVelocitySamples_.size() << " samples, static: 0");
             return false;
         }
-        const double tEnd = zeroVelocitySamples_.back().t, tOldest = zeroVelocitySamples_.front().t;
-        // mean IMU period over the buffered samples, tolerance for the coverage check
-        const double imuPeriod = (tEnd - tOldest) / static_cast<double>(zeroVelocitySamples_.size() - 1);
-        const bool isCovered = tOldest <= tWindowStart + imuPeriod;
+        const double tEnd = zeroVelocitySamples_.back().t;
+        // the window (tWindowStart, tEnd] needs all samples after its start, a check on the oldest sample time
+        // with a tolerance of one IMU period fails on timestamp jitter
+        const bool isCovered = tWindowStart >= tSamplesComplete_;
         // first sample in (tWindowStart, tEnd]
         const auto itStart = std::partition_point(zeroVelocitySamples_.begin(), zeroVelocitySamples_.end(),
                                                   [tWindowStart](const ImuSample &s) { return s.t <= tWindowStart; });
