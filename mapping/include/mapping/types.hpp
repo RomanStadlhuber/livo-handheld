@@ -63,7 +63,7 @@ namespace mapping
     struct ImuDataStamped
     {
         double timestamp;
-        ImuData data;
+        ImuData imu;
     };
 
     /// @ingroup types

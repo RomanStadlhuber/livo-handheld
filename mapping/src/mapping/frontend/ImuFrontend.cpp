@@ -8,7 +8,6 @@
 #include <gtsam/slam/BetweenFactor.h>
 #include <gtsam/slam/PriorFactor.h>
 #include <algorithm>
-#include <cmath>
 #include <optional>
 
 SETUP_LOGS(DEBUG, "ImuFrontend");
@@ -168,15 +167,15 @@ namespace mapping
             Eigen::Vector3d accMean = Eigen::Vector3d::Zero(), gyroMean = Eigen::Vector3d::Zero();
             for (auto it = itStart; it != zeroVelocitySamples_.end(); ++it)
             {
-                accMean += it->data.acceleration;
-                gyroMean += it->data.angular_velocity;
+                accMean += it->imu.acceleration;
+                gyroMean += it->imu.angular_velocity;
             }
             accMean /= static_cast<double>(n);
             gyroMean /= static_cast<double>(n);
             for (auto it = itStart; it != zeroVelocitySamples_.end(); ++it)
             {
-                accStd += (it->data.acceleration - accMean).cwiseAbs2();
-                gyroStd += (it->data.angular_velocity - gyroMean).cwiseAbs2();
+                accStd += (it->imu.acceleration - accMean).cwiseAbs2();
+                gyroStd += (it->imu.angular_velocity - gyroMean).cwiseAbs2();
             }
             accStd = (accStd / static_cast<double>(n - 1)).cwiseSqrt();
             gyroStd = (gyroStd / static_cast<double>(n - 1)).cwiseSqrt();
