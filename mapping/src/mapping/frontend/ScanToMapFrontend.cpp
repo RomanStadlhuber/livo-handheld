@@ -150,8 +150,25 @@ namespace mapping
             icpOut->pcdScan, *registrationCache_.pcd, cfg.max_correspondence_distances.back(),
             icpOut->result.transformation_);
         const auto informationData = icpInformationTensor.ToFlatVector<double>();
-        const Eigen::Matrix<double, 6, 6> icpInformation =
+        // world frame: left perturbation (omega, t) of world_T_lidar about the world origin, 1 m noise per point
+        const Eigen::Matrix<double, 6, 6> icpInformationWorld =
             Eigen::Map<const Eigen::Matrix<double, 6, 6, Eigen::RowMajor>>(informationData.data());
+
+        /* A left perturbation of world_T_lidar is also a left perturbation of world_T_imu.
+         * The prior uses a right (body-frame) perturbation: Exp(xi_w) * T = T * Exp(Ad_{T^-1} xi_w),
+         * so the body-frame information is Ad_T^T * Lambda_w * Ad_T.
+         * T = icpOut->world_T_imu (the ICP pose, which is also the prior mean).
+         *
+         * No scaling by the ICP inlier rmse:
+         * - Open3D assumes 1 m noise per point
+         * - division by rmse^2 (the noise from the residuals): much stronger prior near the theoretical scale
+         * - low-fitness registrations (for example in turns) then get a high weight and pull the state away
+         * - scan points are not independent, so the information is already overconfident
+         * - benchmarks: better results without the scaling
+         * - a much smaller scale is not rejected
+         */
+        const gtsam::Matrix6 adjoint = icpOut->world_T_imu.AdjointMap();
+        const gtsam::Matrix6 icpInformation = adjoint.transpose() * icpInformationWorld * adjoint;
 
         LOG_MULTI(DEBUG, "scan-to-map ICP result",
                   STREAM("T_pred  t=[" << world_T_imu.translation().transpose() << "]"
