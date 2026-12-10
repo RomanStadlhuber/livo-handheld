@@ -17,6 +17,12 @@ imu_frontend:
   # the acc floor uses the larger Z value on all axes, as the mapping from chip axes to message axes is not known
   accelerometer_noise_density_floor: [1.7527e-6, 1.7527e-6, 1.7527e-6] # [(m/s^2)^2/Hz]
   gyroscope_noise_density_floor: [5.9705e-8, 5.9705e-8, 5.9705e-8] # [(rad/s)^2/Hz]
+  zero_velocity_update:
+    enabled: true # detect static keyframe intervals and add a velocity prior
+    constrain_pose: false # also add an identity between-pose factor on X(k-1), X(k)
+    gyro_std_threshold: 0.01 # [rad/s], all axes, same as PA-LVIO
+    acc_std_threshold: 0.1 # [m/s^2], x/y axes, same as PA-LVIO
+    min_duration: 0.5 # [s], min keyframe interval length for the test
 
 lidar_frontend:
   voxel_size: 0.25 # [m]

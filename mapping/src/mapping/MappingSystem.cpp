@@ -377,6 +377,12 @@ namespace mapping
 
         gtsam::CombinedImuFactor imuFactor = imuFrontend_.createPreintegrationFactor(idxKeyframe - 1, idxKeyframe);
 
+        // zero-velocity update: the IMU statistics still cover this keyframe interval, the reset comes below
+        const auto &zvuConfig = config_.imu_frontend.zero_velocity_update;
+        lastIntervalStatic_ = imuFrontend_.detectZeroVelocity(zvuConfig);
+        if (zvuConfig.enabled && lastIntervalStatic_)
+            featureFactors.push_back(imuFrontend_.createZeroVelocityFactors(idxKeyframe - 1, idxKeyframe, zvuConfig));
+
         /* Run iSAM2 update, extract state estimate, and update all keyframe submap poses.
          * Modifies states_: smootherEstimate, currentState, currentBias,
          * preintegrationRefState, and all keyframe submap pointclouds.

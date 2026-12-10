@@ -65,6 +65,7 @@ namespace mapping
         KeyframeProbe::~KeyframeProbe()
         {
             const States &states = system_.states_;
+            row_.static_interval = system_.lastIntervalStatic_ ? 1 : 0;
             row_.lost_tracking = states.getLifecycleState() == SystemState::Recovery ? 1 : 0;
             const auto &numValidClusters = system_.lidarFrontend_.keyframeNumValidClusters;
             if (const auto it = numValidClusters.find(*row_.kf); it != numValidClusters.end())

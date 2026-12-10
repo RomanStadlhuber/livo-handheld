@@ -29,6 +29,8 @@
 /// - `trigger_dist` `[m]`, `trigger_angle` `[rad]`: previous keyframe IMU pose to the IMU-propagated pose,
 ///   same values that `track()` compares with the keyframe thresholds
 /// - `trigger_dt` `[s]`: time since the previous keyframe
+/// - `static_interval`: the IMU zero-velocity test found the keyframe interval static (factors are added only if
+///   `imu_frontend.zero_velocity_update.enabled`)
 /// - `imu_pred_dpos` `[m]`, `imu_pred_drot` `[rad]`: distance / angle between the IMU-propagated and the optimized
 ///   pose of the current keyframe (magnitude of smoother correction)
 /// - `vel_norm` `[m/s]`, `ba_norm`, `bg_norm`: optimized velocity, accelerometer and gyroscope bias norms
@@ -132,6 +134,7 @@
     X(Real, trigger_dist)                                                                                              \
     X(Real, trigger_angle)                                                                                             \
     X(Real, trigger_dt)                                                                                                \
+    X(Flag, static_interval)                                                                                           \
     X(Real, imu_pred_dpos)                                                                                             \
     X(Real, imu_pred_drot)                                                                                             \
     X(Real, vel_norm)                                                                                                  \

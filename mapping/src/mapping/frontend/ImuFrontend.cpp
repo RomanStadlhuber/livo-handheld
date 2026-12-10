@@ -3,8 +3,14 @@
 #include <gtsam/geometry/Pose3.h>
 #include <mapping/frontend/ImuFrontend.hpp>
 #include <mapping/helpers.hpp> // Scan2PCD, scanEndTime
+#include <mapping/logging.hpp>
 
+#include <gtsam/slam/BetweenFactor.h>
+#include <gtsam/slam/PriorFactor.h>
+#include <cmath>
 #include <optional>
+
+SETUP_LOGS(DEBUG, "ImuFrontend");
 
 namespace mapping
 {
@@ -93,6 +99,9 @@ namespace mapping
                     imuIt == imuBuffer.begin() ? timestamp - states.tLastImu_ : timestamp - std::prev(imuIt)->first;
                 // Integrate measurement
                 preintegrator_.integrateMeasurement(u->acceleration, u->angular_velocity, dt);
+                // raw samples: a constant bias does not change the std
+                accStats_.add(u->acceleration);
+                gyroStats_.add(u->angular_velocity);
                 const gtsam::NavState w_X_propagated =
                     preintegrator_.predict(states.getPreintegrationRefState(), states.getCurrentBias());
                 preintegrationBuffer.insert({timestamp, std::make_shared<gtsam::NavState>(w_X_propagated)});
@@ -119,12 +128,47 @@ namespace mapping
     {
         states.setPreintegrationRefState(states.getCurrentState());
         preintegrator_.resetIntegrationAndSetBias(states.getCurrentBias());
+        accStats_.reset();
+        gyroStats_.reset();
         // predictions in the buffer are from the previous reference state, replace them with the new one
         std::lock_guard<std::mutex> lockPreintegrationBuffer(buffers.getMtxPreintegrationBuffer());
         std::map<double, std::shared_ptr<gtsam::NavState>> &preintegrationBuffer = buffers.getPreintegrationBuffer();
         preintegrationBuffer.clear();
         preintegrationBuffer.insert(
             {states.tLastImu_, std::make_shared<gtsam::NavState>(states.getPreintegrationRefState())});
+    }
+
+    bool ImuFrontend::detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const
+    {
+        const double duration = preintegrator_.deltaTij();
+        const Eigen::Vector3d accStd = accStats_.std(), gyroStd = gyroStats_.std();
+        const bool isStatic = duration >= config.min_duration && accStats_.n >= 2 &&
+                              (gyroStd.array() < config.gyro_std_threshold).all() &&
+                              accStd.head<2>().maxCoeff() < config.acc_std_threshold;
+        LOG(DEBUG, "zero-velocity test: gyro std " << gyroStd.transpose() << " acc std " << accStd.transpose()
+                                                   << " duration " << duration << " s, static: " << isStatic);
+        return isStatic;
+    }
+
+    gtsam::NonlinearFactorGraph ImuFrontend::createZeroVelocityFactors(const uint32_t &idxPrevKeyframe,
+                                                                       const uint32_t &idxCurrKeyframe,
+                                                                       const ZeroVelocityUpdateConfig &config) const
+    {
+        gtsam::NonlinearFactorGraph graph;
+        // same as PA-LVIO (ZERO_VELOCITY_STD)
+        const auto velocityNoise = gtsam::noiseModel::Isotropic::Sigma(3, 0.03);
+        graph.addPrior<gtsam::Vector3>(V(idxCurrKeyframe), gtsam::Vector3::Zero(), velocityNoise);
+        if (config.constrain_pose)
+        {
+            // same as Kimera-VIO (no_motion_rotation_precision 1e4, no_motion_position_precision 1e3)
+            // sigma order is [rotation, translation]
+            gtsam::Vector6 sigmas;
+            sigmas << gtsam::Vector3::Constant(0.01), gtsam::Vector3::Constant(1.0 / std::sqrt(1000.0));
+            graph.emplace_shared<gtsam::BetweenFactor<gtsam::Pose3>>(X(idxPrevKeyframe), X(idxCurrKeyframe),
+                                                                     gtsam::Pose3::Identity(),
+                                                                     gtsam::noiseModel::Diagonal::Sigmas(sigmas));
+        }
+        return graph;
     }
 
     void ImuFrontend::undistortScans(States &states, Buffers &buffers, const MappingConfig &config)

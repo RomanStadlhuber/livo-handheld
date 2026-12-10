@@ -7,6 +7,7 @@
 
 #include <gtsam/navigation/CombinedImuFactor.h>
 #include <gtsam/navigation/ImuFactor.h>
+#include <gtsam/nonlinear/NonlinearFactorGraph.h>
 
 #include <mapping/types.hpp>
 #include <mapping/Buffers.hpp>
@@ -69,7 +70,43 @@ namespace mapping
                                             V(idxCurrKeyframe), B(idxPrevKeyframe), B(idxCurrKeyframe), preintegrator_);
         };
 
+        /// @brief Decide if the IMU samples of the current keyframe interval show a static platform.
+        /// @details Static if the gyro std is below the threshold on all axes and the accelerometer std is below the
+        /// threshold on x/y (PA-LVIO `detectZeroVelocity`), and the interval is at least `min_duration` long.
+        /// Logs one DEBUG line with the statistics and the decision. Does not depend on `enabled`.
+        bool detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const;
+
+        /// @brief Zero-velocity prior on `V(idxCurr)` and, with `constrain_pose`, an identity between-pose factor on
+        /// `X(idxPrev)`, `X(idxCurr)`.
+        gtsam::NonlinearFactorGraph createZeroVelocityFactors(const uint32_t &idxPrevKeyframe,
+                                                              const uint32_t &idxCurrKeyframe,
+                                                              const ZeroVelocityUpdateConfig &config) const;
+
     private:
+        /// @brief Running per-axis statistics (Welford) of the raw IMU samples since the last preintegrator reset.
+        struct InertialMeasurementStatistics
+        {
+            std::size_t n{0};
+            Eigen::Vector3d mean{Eigen::Vector3d::Zero()};
+            Eigen::Vector3d m2{Eigen::Vector3d::Zero()}; // sum of squared deviations from the mean, per axis
+
+            void add(const Eigen::Vector3d &x)
+            {
+                ++n;
+                const Eigen::Vector3d delta = x - mean;
+                mean += delta / static_cast<double>(n);
+                m2 += delta.cwiseProduct(x - mean);
+            }
+            void reset() { *this = InertialMeasurementStatistics{}; }
+            Eigen::Vector3d std() const
+            {
+                if (n < 2)
+                    return Eigen::Vector3d::Zero();
+                return (m2 / static_cast<double>(n - 1)).cwiseSqrt();
+            }
+        };
+
+        InertialMeasurementStatistics accStats_, gyroStats_;
         /// @brief The GTSAM IMU preintegrator (Z-up).
         gtsam::PreintegratedCombinedMeasurements preintegrator_;
         /// @brief Whether the IMU frontend was bootstrapped with values from system initialization yet.
