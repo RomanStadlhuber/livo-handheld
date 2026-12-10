@@ -20,7 +20,6 @@ imu_frontend:
   zero_velocity_update:
     enabled: true # detect a static IMU window before each keyframe and add a velocity prior
     # also add an identity between-pose factor on X(k-1), X(k) if the full keyframe interval is static too
-    # exp14 A/B (3 configs): the pose factor gave no gain at the rests and no later APE 1 m time, so off
     constrain_pose: false
     gyro_std_threshold: 0.01 # [rad/s], all axes, same as PA-LVIO
     acc_std_threshold: 0.1 # [m/s^2], x/y axes, same as PA-LVIO
