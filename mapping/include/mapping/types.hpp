@@ -59,6 +59,14 @@ namespace mapping
     };
 
     /// @ingroup types
+    /// @brief IMU measurement with its timestamp
+    struct ImuDataStamped
+    {
+        double timestamp;
+        ImuData data;
+    };
+
+    /// @ingroup types
     /// @brief LiDAR scan data with per-point timestamps
     struct LidarData
     {

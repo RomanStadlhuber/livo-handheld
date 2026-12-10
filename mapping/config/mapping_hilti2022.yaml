@@ -19,7 +19,7 @@ imu_frontend:
   gyroscope_noise_density_floor: [5.9705e-8, 5.9705e-8, 5.9705e-8] # [(rad/s)^2/Hz]
   zero_velocity_update:
     enabled: true # detect a static IMU window before each keyframe and add a velocity prior
-    # also add an identity between-pose factor on X(k-1), X(k) if the full keyframe interval is static too
+    # also add an identity between-pose factor on X(k-1), X(k)
     constrain_pose: false
     gyro_std_threshold: 0.01 # [rad/s], all axes, same as PA-LVIO
     acc_std_threshold: 0.1 # [m/s^2], x/y axes, same as PA-LVIO

@@ -78,46 +78,26 @@ namespace mapping
                                             V(idxCurrKeyframe), B(idxPrevKeyframe), B(idxCurrKeyframe), preintegrator_);
         };
 
-        /// @brief Result of the zero-velocity test at a keyframe.
-        struct ZeroVelocityTest
-        {
-            /// The window (t_k - T, t_k] is static: add the velocity prior on `V(k)`.
-            bool velocity{false};
-            /// The velocity test passes and the window (min(t_k - T, t_{k-1}), t_k] is static too, so the platform
-            /// rested over the full keyframe interval: add the identity between-pose factor. Only tested with
-            /// `constrain_pose`.
-            bool pose{false};
-        };
-
         /// @brief Decide if the raw IMU samples before the last preintegrated sample t_k show a static platform.
-        /// @details A window is static if the gyro std is below the threshold on all axes and the accelerometer std is
-        /// below the threshold on x/y (PA-LVIO `detectZeroVelocity`). The test fails if the sample buffer does not
-        /// hold all samples after the window start, e.g. right after initialization.
+        /// @details The window (t_k - T, t_k] is static if the gyro std is below the threshold on all axes and the
+        /// accelerometer std is below the threshold on x/y (PA-LVIO `detectZeroVelocity`). The test fails if the
+        /// sample buffer does not hold all samples after the window start, e.g. right after initialization.
         /// The window length T is `window_duration` and does not depend on the keyframe spacing.
-        /// Logs one DEBUG line per tested window. Does not depend on `enabled`.
-        ZeroVelocityTest detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const;
+        /// Logs one DEBUG line per call. Does not depend on `enabled` or `constrain_pose`.
+        bool detectZeroVelocity(const ZeroVelocityUpdateConfig &config) const;
 
-        /// @brief Zero-velocity prior on `V(idxCurr)` and, with `addPoseFactor`, an identity between-pose factor on
-        /// `X(idxPrev)`, `X(idxCurr)`.
+        /// @brief Zero-velocity prior on `V(idxCurr)` and, if `config.constrain_pose`, an identity between-pose
+        /// factor on `X(idxPrev)`, `X(idxCurr)`.
         gtsam::NonlinearFactorGraph createZeroVelocityFactors(const uint32_t &idxPrevKeyframe,
                                                               const uint32_t &idxCurrKeyframe,
-                                                              bool addPoseFactor) const;
+                                                              const ZeroVelocityUpdateConfig &config) const;
 
     private:
-        /// @brief Raw IMU sample for the zero-velocity test.
-        struct ImuSample
-        {
-            double t;
-            Eigen::Vector3d acc, gyro;
-        };
-
-        /// @brief Static test over the samples in (tWindowStart, back().t] of the sample window.
-        bool isWindowStatic(double tWindowStart, const ZeroVelocityUpdateConfig &config, const char *label) const;
+        /// @brief Static test over the samples in (tWindowStart, back().timestamp] of the sample window.
+        bool isWindowStatic(double tWindowStart, const ZeroVelocityUpdateConfig &config) const;
 
         /// @brief Raw IMU samples in time order. Covers at least `window_duration` and the current keyframe interval.
-        std::deque<ImuSample> zeroVelocitySamples_;
-        /// @brief Start time t_{k-1} of the current preintegration (last IMU time at the previous reset).
-        double tPreintegrationStart_{0};
+        std::deque<ImuDataStamped> zeroVelocitySamples_;
         /// @brief The sample buffer holds all integrated samples after this time: the preintegration start at
         /// initialization, then the newest removed sample.
         double tSamplesComplete_{0};

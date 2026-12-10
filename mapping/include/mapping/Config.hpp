@@ -232,8 +232,7 @@ namespace mapping
     struct ZeroVelocityUpdateConfig
     {
         bool enabled = true;              // detect a static IMU window before each keyframe and add a velocity prior
-        bool constrain_pose = false;      // also add an identity between-pose factor on X(k-1), X(k) if the
-                                          // full keyframe interval is static too
+        bool constrain_pose = false;      // also add an identity between-pose factor on X(k-1), X(k)
         double gyro_std_threshold = 0.01; // [rad/s], all axes
         double acc_std_threshold = 0.1;   // [m/s^2], x/y axes
         double window_duration = 0.5;     // [s], length of the IMU window for the test

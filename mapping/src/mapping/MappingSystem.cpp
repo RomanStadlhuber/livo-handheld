@@ -379,13 +379,11 @@ namespace mapping
 
         gtsam::CombinedImuFactor imuFactor = imuFrontend_.createPreintegrationFactor(idxKeyframe - 1, idxKeyframe);
 
-        // zero-velocity update over the IMU window before this keyframe, before the reset below sets t_{k-1} = t_k
+        // zero-velocity update over the IMU window before this keyframe
         const auto &zvuConfig = config_.imu_frontend.zero_velocity_update;
-        const ImuFrontend::ZeroVelocityTest zvuTest = imuFrontend_.detectZeroVelocity(zvuConfig);
-        lastWindowStatic_ = zvuTest.velocity;
-        if (zvuConfig.enabled && zvuTest.velocity)
-            featureFactors.push_back(
-                imuFrontend_.createZeroVelocityFactors(idxKeyframe - 1, idxKeyframe, zvuTest.pose));
+        lastWindowStatic_ = imuFrontend_.detectZeroVelocity(zvuConfig);
+        if (zvuConfig.enabled && lastWindowStatic_)
+            featureFactors.push_back(imuFrontend_.createZeroVelocityFactors(idxKeyframe - 1, idxKeyframe, zvuConfig));
 
         /* Run iSAM2 update, extract state estimate, and update all keyframe submap poses.
          * Modifies states_: smootherEstimate, currentState, currentBias,
