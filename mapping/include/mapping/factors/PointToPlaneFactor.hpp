@@ -21,8 +21,10 @@ namespace mapping
     /// @ingroup factors
     /// @brief Point-to-plane factor supporting multiple keyframe poses
     /// @details This factor constrains multiple keyframe poses by enforcing that observed
-    /// points from each keyframe lie on a common plane. The plane is defined by its normal
-    /// and offset d such that n^T * x - d = 0 for all points on the plane.
+    /// points from each keyframe lie on a common plane. On every evaluation, the plane (center and normal)
+    /// is fitted to the world points at the current values, so the factor only depends on the relative
+    /// geometry of the points. The Jacobian is evaluated with that fitted plane. At the best-fit plane,
+    /// the derivatives of the center and the normal cancel.
     class PointToPlaneFactor : public gtsam::NoiseModelFactor
     {
     public:
@@ -30,23 +32,17 @@ namespace mapping
         /// @param keys Vector of pose keys that this factor connects (e.g., X(0), X(1), X(3))
         /// @param imu_T_lidar Fixed extrinsic calibration from IMU to LiDAR frame
         /// @param scanPointsPerKey Map from key index (in keys vector) to scan points in that keyframe's LiDAR frame
-        /// @param planeNormal Plane normal in the world frame
-        /// @param planeCenter Plane center in the world frame
         /// @param noiseModel Point-to-plane noise model
         /// @param clusterId Identifier for the cluster associated with this factor, used for lookup to replace/delete.
         PointToPlaneFactor(const gtsam::KeyVector &keys, const gtsam::Pose3 &imu_T_lidar,
                            const std::map<gtsam::Key, Eigen::Vector3d> &lidar_points,
-                           const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                           const std::shared_ptr<Eigen::Vector3d> &planeCenter,
                            const gtsam::SharedNoiseModel &noiseModel, const uint32_t &clusterId);
 
         /// @brief Extended constructor with optional calibration keys for temporal and extrinsic calibration.
         PointToPlaneFactor(
             const gtsam::KeyVector &poseKeys, const gtsam::Pose3 &imu_T_lidar,
-            const std::map<gtsam::Key, Eigen::Vector3d> &lidar_points,
-            const std::shared_ptr<Eigen::Vector3d> &planeNormal, const std::shared_ptr<Eigen::Vector3d> &planeCenter,
-            const gtsam::SharedNoiseModel &noiseModel, const uint32_t &clusterId, boost::optional<gtsam::Key> dtKey,
-            boost::optional<gtsam::Key> extrinsicKey,
+            const std::map<gtsam::Key, Eigen::Vector3d> &lidar_points, const gtsam::SharedNoiseModel &noiseModel,
+            const uint32_t &clusterId, boost::optional<gtsam::Key> dtKey, boost::optional<gtsam::Key> extrinsicKey,
             const std::map<gtsam::Key, std::pair<Eigen::Vector3d, Eigen::Vector3d>> &keyframeTwists = {});
 
         /// @brief Evaluate unwhitened error for all poses involved in this factor
@@ -74,26 +70,6 @@ namespace mapping
 
         /// @brief Clone method required for GTSAM factor copying
         gtsam::NonlinearFactor::shared_ptr clone() const override;
-
-        ///@brief Add a new keyframe to the cluster factor.
-        void add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point,
-                 const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                 const std::shared_ptr<Eigen::Vector3d> &planeCenter, const gtsam::SharedNoiseModel &noiseModel);
-
-        /// @brief Add a new keyframe with an associated twist for temporal calibration.
-        void add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point,
-                 const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                 const std::shared_ptr<Eigen::Vector3d> &planeCenter, const gtsam::SharedNoiseModel &noiseModel,
-                 const std::pair<Eigen::Vector3d, Eigen::Vector3d> &twist);
-
-        ///@brief Remove a keyframe from the cluster factor.
-        void remove(const gtsam::Key &key, const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                    const std::shared_ptr<Eigen::Vector3d> &planeCenter, const gtsam::SharedNoiseModel &noiseModel);
-
-        /// @brief Keys did not change, but new estiamtes lead to updated plane parameters.
-        void updatePlaneParameters(const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                                   const std::shared_ptr<Eigen::Vector3d> &planeCenter,
-                                   const gtsam::SharedNoiseModel &noiseModel);
 
         /// @brief Result of `evaluateErrorDiagnostic`.
         struct ErrorDiagnostic
@@ -135,8 +111,6 @@ namespace mapping
     private:
         gtsam::Pose3 imu_T_lidar_;
         std::map<gtsam::Key, Eigen::Vector3d> lidar_points_;
-        std::shared_ptr<Eigen::Vector3d> planeNormal_;
-        std::shared_ptr<Eigen::Vector3d> planeCenter_;
         // safeguard flag to avoid optimizing invalid factors that are not yet removed
         mutable bool isInvalid_ = false;
         gtsam::SharedNoiseModel adaptiveNoiseModel_;
