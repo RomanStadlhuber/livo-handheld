@@ -195,7 +195,7 @@ namespace mapping
                                        /*firstInHistory=*/true); // remove point and thickness history entry
                 if (clusterPoints.size() < 3)                    // NOTE: 3 points as the minimum to fit a plane
                 {
-                    // NOTE: Do NOT call factor->remove() here, since the smoother won't re-key factors
+                    // NOTE: do NOT change the keys of the live factor here, since the smoother won't re-key factors
                     clusterStates_[clusterId] = ClusterState::Pruned;
 #ifdef MAPPING_BENCHMARKING
                     pendingKeyframeFactorStats_.numPruned++;
@@ -410,7 +410,8 @@ namespace mapping
                 }
             }
             break;
-            case ClusterState::Idle: // key associations and plane parameters are stable — no factor change needed
+            case ClusterState::Idle: // key associations are stable — no factor change needed, the factor refits its
+                                     // plane on every evaluation
             {
                 /**
                  * NOTE: factor parameters (e.g. the noise model) must NOT be changed on the live iSAM2 factor here.

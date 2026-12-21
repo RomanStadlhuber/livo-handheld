@@ -71,16 +71,6 @@ namespace mapping
         /// @brief Clone method required for GTSAM factor copying
         gtsam::NonlinearFactor::shared_ptr clone() const override;
 
-        ///@brief Add a new keyframe to the cluster factor.
-        void add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point, const gtsam::SharedNoiseModel &noiseModel);
-
-        /// @brief Add a new keyframe with an associated twist for temporal calibration.
-        void add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point, const gtsam::SharedNoiseModel &noiseModel,
-                 const std::pair<Eigen::Vector3d, Eigen::Vector3d> &twist);
-
-        ///@brief Remove a keyframe from the cluster factor.
-        void remove(const gtsam::Key &key, const gtsam::SharedNoiseModel &noiseModel);
-
         /// @brief Result of `evaluateErrorDiagnostic`.
         struct ErrorDiagnostic
         {

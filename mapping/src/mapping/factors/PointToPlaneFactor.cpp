@@ -41,44 +41,6 @@ namespace mapping
     {
     }
 
-    void PointToPlaneFactor::add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point,
-                                 const gtsam::SharedNoiseModel &noiseModel)
-    {
-        // Insert pose key before calibration keys
-        this->keys_.insert(this->keys_.begin() + numPoseKeys_, key);
-        numPoseKeys_++;
-        lidar_points_[key] = lidar_point;
-        adaptiveNoiseModel_ = noiseModel;
-    }
-
-    void PointToPlaneFactor::add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point,
-                                 const gtsam::SharedNoiseModel &noiseModel,
-                                 const std::pair<Eigen::Vector3d, Eigen::Vector3d> &twist)
-    {
-        add(key, lidar_point, noiseModel);
-        keyframeTwists_[key] = twist;
-    }
-
-    void PointToPlaneFactor::remove(const gtsam::Key &key, const gtsam::SharedNoiseModel &noiseModel)
-    {
-        // erase variable key connection (only search among pose keys)
-        auto beginIt = keys().begin();
-        auto endIt = keys().begin() + numPoseKeys_;
-        auto it = std::find(beginIt, endIt, key);
-        if (it != endIt)
-        {
-            keys().erase(it);
-            numPoseKeys_--;
-        }
-        // erase twist for this key if present
-        keyframeTwists_.erase(key);
-        // erase lidar points associated with this key
-        auto it_map = lidar_points_.find(key);
-        if (it_map != lidar_points_.end())
-            lidar_points_.erase(it_map);
-        adaptiveNoiseModel_ = noiseModel;
-    }
-
     gtsam::Vector PointToPlaneFactor::unwhitenedError(const gtsam::Values &x,
                                                       boost::optional<std::vector<gtsam::Matrix> &> H) const
     {
