@@ -26,7 +26,7 @@ imu_frontend:
     window_duration: 0.5 # [s], length of the IMU window for the test
 
 lidar_frontend:
-  voxel_size: 0.25 # [m]
+  voxel_size: 0.5 # [m]
   undistort: true # per-point offsets are parsed from the PointCloud2 FLOAT64 "timestamp" field (Hesai), undistortion off pending benchmarking
   last_scan_only: true 
   knn_neighbors: 5
