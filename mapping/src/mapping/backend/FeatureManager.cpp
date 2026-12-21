@@ -347,9 +347,6 @@ namespace mapping
             {
             case ClusterState::Tracked:
             {
-                // cluster parameters from new track
-                const std::shared_ptr<Eigen::Vector3d> clusterCenter = clusterCenters_[clusterId];
-                const std::shared_ptr<Eigen::Vector3d> clusterNormal = clusterNormals_[clusterId];
                 // factor variance is kept apart from clusterSigmas_, so the front-end gating test is not affected
                 const double adaptiveSigma = factorVariance(clusterId);
                 // retrieve the live factor iff it is still present and confirmed to be our cluster's factor
@@ -380,9 +377,9 @@ namespace mapping
                     }
                     const gtsam::SharedNoiseModel noiseModel = gtsam::noiseModel::Isotropic::Variance(1, adaptiveSigma);
                     auto robustNoise = gtsam::noiseModel::Robust::Create(kernel_, noiseModel);
-                    const auto factor = boost::make_shared<PointToPlaneFactor>(
-                        keys, states.getImuToLidarExtrinsic(), lidar_points, clusterNormal, clusterCenter, robustNoise,
-                        clusterId, dtKey_, extrinsicKey_, keyframeTwists);
+                    const auto factor = boost::make_shared<PointToPlaneFactor>(keys, states.getImuToLidarExtrinsic(),
+                                                                               lidar_points, robustNoise, clusterId,
+                                                                               dtKey_, extrinsicKey_, keyframeTwists);
                     newSmootherFactors_.add(factor);
                     numFactorsAdded++;
                 }
@@ -406,8 +403,8 @@ namespace mapping
                     const gtsam::SharedNoiseModel noiseModel = gtsam::noiseModel::Isotropic::Variance(1, adaptiveSigma);
                     auto robustNoise = gtsam::noiseModel::Robust::Create(kernel_, noiseModel);
                     const auto newFactor = boost::make_shared<PointToPlaneFactor>(
-                        keys, states.getImuToLidarExtrinsic(), lidar_points, clusterNormal, clusterCenter, robustNoise,
-                        clusterId, dtKey_, extrinsicKey_, keyframeTwists);
+                        keys, states.getImuToLidarExtrinsic(), lidar_points, robustNoise, clusterId, dtKey_,
+                        extrinsicKey_, keyframeTwists);
                     newSmootherFactors_.add(newFactor);
                     numFactorsUpdated++;
                 }
@@ -416,7 +413,7 @@ namespace mapping
             case ClusterState::Idle: // key associations and plane parameters are stable — no factor change needed
             {
                 /**
-                 * NOTE: updatePlaneParameters must NOT be called on the live iSAM2 factor here.
+                 * NOTE: factor parameters (e.g. the noise model) must NOT be changed on the live iSAM2 factor here.
                  * Mutating factor parameters in-place without going through smoother.update() leaves
                  * iSAM2's cached Bayes-tree linearization inconsistent with the new measurement model,
                  * which destabilizes the solver. Parameter updates reach the optimizer only when the
@@ -433,8 +430,6 @@ namespace mapping
                     LOG(WARN, "attempting to shift factor keys of idle cluster, but no factor index found");
                     continue; // should not happen, but safe guard
                 }
-                const std::shared_ptr<Eigen::Vector3d> clusterCenter = clusterCenters_[clusterId];
-                const std::shared_ptr<Eigen::Vector3d> clusterNormal = clusterNormals_[clusterId];
                 // NOTE: when (re-) creating the factor, sensor noise must be re added
                 // (equivalent to "J S Jt + P" in MSCKF)
                 const double adaptiveSigma = factorVariance(clusterId);
@@ -463,9 +458,9 @@ namespace mapping
                 }
                 const gtsam::SharedNoiseModel noiseModel = gtsam::noiseModel::Isotropic::Variance(1, adaptiveSigma);
                 auto robustNoise = gtsam::noiseModel::Robust::Create(kernel_, noiseModel);
-                const auto newFactor = boost::make_shared<PointToPlaneFactor>(
-                    keys, states.getImuToLidarExtrinsic(), lidar_points, clusterNormal, clusterCenter, robustNoise,
-                    clusterId, dtKey_, extrinsicKey_, keyframeTwists);
+                const auto newFactor = boost::make_shared<PointToPlaneFactor>(keys, states.getImuToLidarExtrinsic(),
+                                                                              lidar_points, robustNoise, clusterId,
+                                                                              dtKey_, extrinsicKey_, keyframeTwists);
                 newSmootherFactors_.add(newFactor);
                 numFactorsUpdated++;
                 clusterStates_[clusterId] = ClusterState::Idle; // after shifting, cluster goes back to idle state

@@ -23,53 +23,43 @@ namespace mapping
 
     PointToPlaneFactor::PointToPlaneFactor(const gtsam::KeyVector &keys, const gtsam::Pose3 &imu_T_lidar,
                                            const std::map<gtsam::Key, Eigen::Vector3d> &lidar_points,
-                                           const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                                           const std::shared_ptr<Eigen::Vector3d> &planeCenter,
                                            const gtsam::SharedNoiseModel &noiseModel, const uint32_t &clusterId)
         : NoiseModelFactor(noiseModel, keys), imu_T_lidar_(imu_T_lidar), lidar_points_(lidar_points),
-          planeNormal_(planeNormal), planeCenter_(planeCenter), adaptiveNoiseModel_(noiseModel), clusterId_(clusterId),
-          numPoseKeys_(keys.size()), dtKey_(boost::none), extrinsicKey_(boost::none)
+          adaptiveNoiseModel_(noiseModel), clusterId_(clusterId), numPoseKeys_(keys.size()), dtKey_(boost::none),
+          extrinsicKey_(boost::none)
     {
     }
 
     PointToPlaneFactor::PointToPlaneFactor(
         const gtsam::KeyVector &poseKeys, const gtsam::Pose3 &imu_T_lidar,
-        const std::map<gtsam::Key, Eigen::Vector3d> &lidar_points, const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-        const std::shared_ptr<Eigen::Vector3d> &planeCenter, const gtsam::SharedNoiseModel &noiseModel,
+        const std::map<gtsam::Key, Eigen::Vector3d> &lidar_points, const gtsam::SharedNoiseModel &noiseModel,
         const uint32_t &clusterId, boost::optional<gtsam::Key> dtKey, boost::optional<gtsam::Key> extrinsicKey,
         const std::map<gtsam::Key, std::pair<Eigen::Vector3d, Eigen::Vector3d>> &keyframeTwists)
         : NoiseModelFactor(noiseModel, buildFullKeys(poseKeys, dtKey, extrinsicKey)), imu_T_lidar_(imu_T_lidar),
-          lidar_points_(lidar_points), planeNormal_(planeNormal), planeCenter_(planeCenter),
-          adaptiveNoiseModel_(noiseModel), clusterId_(clusterId), numPoseKeys_(poseKeys.size()), dtKey_(dtKey),
-          extrinsicKey_(extrinsicKey), keyframeTwists_(keyframeTwists)
+          lidar_points_(lidar_points), adaptiveNoiseModel_(noiseModel), clusterId_(clusterId),
+          numPoseKeys_(poseKeys.size()), dtKey_(dtKey), extrinsicKey_(extrinsicKey), keyframeTwists_(keyframeTwists)
     {
     }
 
     void PointToPlaneFactor::add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point,
-                                 const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                                 const std::shared_ptr<Eigen::Vector3d> &planeCenter,
                                  const gtsam::SharedNoiseModel &noiseModel)
     {
         // Insert pose key before calibration keys
         this->keys_.insert(this->keys_.begin() + numPoseKeys_, key);
         numPoseKeys_++;
         lidar_points_[key] = lidar_point;
-        updatePlaneParameters(planeNormal, planeCenter, noiseModel);
+        adaptiveNoiseModel_ = noiseModel;
     }
 
     void PointToPlaneFactor::add(const gtsam::Key &key, const Eigen::Vector3d &lidar_point,
-                                 const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                                 const std::shared_ptr<Eigen::Vector3d> &planeCenter,
                                  const gtsam::SharedNoiseModel &noiseModel,
                                  const std::pair<Eigen::Vector3d, Eigen::Vector3d> &twist)
     {
-        add(key, lidar_point, planeNormal, planeCenter, noiseModel);
+        add(key, lidar_point, noiseModel);
         keyframeTwists_[key] = twist;
     }
 
-    void PointToPlaneFactor::remove(const gtsam::Key &key, const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                                    const std::shared_ptr<Eigen::Vector3d> &planeCenter,
-                                    const gtsam::SharedNoiseModel &noiseModel)
+    void PointToPlaneFactor::remove(const gtsam::Key &key, const gtsam::SharedNoiseModel &noiseModel)
     {
         // erase variable key connection (only search among pose keys)
         auto beginIt = keys().begin();
@@ -86,15 +76,6 @@ namespace mapping
         auto it_map = lidar_points_.find(key);
         if (it_map != lidar_points_.end())
             lidar_points_.erase(it_map);
-        updatePlaneParameters(planeNormal, planeCenter, noiseModel);
-    }
-
-    void PointToPlaneFactor::updatePlaneParameters(const std::shared_ptr<Eigen::Vector3d> &planeNormal,
-                                                   const std::shared_ptr<Eigen::Vector3d> &planeCenter,
-                                                   const gtsam::SharedNoiseModel &noiseModel)
-    {
-        planeNormal_ = planeNormal;
-        planeCenter_ = planeCenter;
         adaptiveNoiseModel_ = noiseModel;
     }
 
@@ -155,37 +136,71 @@ namespace mapping
         gtsam::Matrix H_dt_accum = gtsam::Matrix::Zero(1, 1);
         gtsam::Matrix H_ext_accum = gtsam::Matrix::Zero(1, 6);
 
-        // --- pose loop: iterate only over pose keys [0, numPoseKeys_) ---
+        // World pose of the IMU per key at the current values, with the temporal extrapolation applied.
+        // Keys without a value (marginalization: the value was removed but the key is still present) are skipped.
+        std::map<gtsam::Key, gtsam::Pose3> w_T_imu_ext_map;
         for (size_t i = 0; i < numPoseKeys_; ++i)
         {
             const gtsam::Key &key = keys()[i];
             if (!values.exists(key))
-            {
-                Hs.push_back(gtsam::Matrix16::Zero());
-                continue; // needed when called from marginalization -> value was removed but key is still present
-            }
-            // the plane cluster point associated with this key
-            const Eigen::Vector3d &lidar_point = lidar_points_.at(key);
-            // Get the pose estimate for this keyframe using the actual key
-            const gtsam::Pose3 w_T_imu = values.at<gtsam::Pose3>(key);
-
-            // Temporal extrapolation: shift IMU pose by dt using precomputed twist
-            gtsam::Pose3 w_T_imu_ext = w_T_imu;
+                continue;
+            gtsam::Pose3 w_T_imu_ext = values.at<gtsam::Pose3>(key);
             if (dtKey_ && keyframeTwists_.count(key))
             {
                 const auto &[omega_k, v_k] = keyframeTwists_.at(key);
-                w_T_imu_ext = w_T_imu * gtsam::Pose3(gtsam::Rot3::Expmap(omega_k * dt), v_k * dt);
+                w_T_imu_ext = w_T_imu_ext * gtsam::Pose3(gtsam::Rot3::Expmap(omega_k * dt), v_k * dt);
             }
+            w_T_imu_ext_map.emplace(key, w_T_imu_ext);
+        }
+
+        // Refit the plane (center, normal) from the world points at the current values.
+        // Same definition as planeFitCovariance: unweighted centroid and covariance, the normal is the
+        // eigenvector of the smallest eigenvalue. The sign of the normal does not matter, as r_i enters
+        // the error squared and the Jacobian as r_i * n^T.
+        Eigen::Vector3d center = Eigen::Vector3d::Zero(), normal = Eigen::Vector3d::Zero();
+        const bool planeValid = w_T_imu_ext_map.size() >= 3; // NOTE: 3 points as the minimum to fit a plane
+        if (planeValid)
+        {
+            std::vector<Eigen::Vector3d> worldPoints;
+            worldPoints.reserve(w_T_imu_ext_map.size());
+            for (const auto &[key, w_T_imu_ext] : w_T_imu_ext_map)
+                worldPoints.push_back(
+                    w_T_imu_ext.compose(imu_T_lidar).transformFrom(gtsam::Point3(lidar_points_.at(key))));
+            for (const auto &p : worldPoints)
+                center += p;
+            center /= static_cast<double>(worldPoints.size());
+            Eigen::Matrix3d cov = Eigen::Matrix3d::Zero();
+            for (const auto &p : worldPoints)
+                cov += (p - center) * (p - center).transpose();
+            cov /= static_cast<double>(worldPoints.size());
+            Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eig(cov);
+            normal = eig.eigenvectors().col(0).normalized();
+        }
+
+        // --- pose loop: iterate only over pose keys [0, numPoseKeys_) ---
+        for (size_t i = 0; i < numPoseKeys_; ++i)
+        {
+            const gtsam::Key &key = keys()[i];
+            const auto itPose = w_T_imu_ext_map.find(key);
+            if (itPose == w_T_imu_ext_map.end() || !planeValid)
+            {
+                // no value, or too few points to define a plane: no constraint from this key
+                Hs.push_back(gtsam::Matrix16::Zero());
+                continue;
+            }
+            const gtsam::Pose3 &w_T_imu_ext = itPose->second;
+            // the plane cluster point associated with this key
+            const Eigen::Vector3d &lidar_point = lidar_points_.at(key);
 
             // accumulator for Jacobian terms
             gtsam::Matrix16 Hx = gtsam::Matrix16::Zero();
             // Compute error and Jacobian for this keyframes point.
             // Transform point from lidar frame to world frame
             const gtsam::Point3 l_p(lidar_point), w_p = w_T_imu_ext.compose(imu_T_lidar).transformFrom(l_p);
-            const double r_i = planeNormal_->dot(w_p - *planeCenter_);
             // Point-to-plane distance (signed)
+            const double r_i = normal.dot(w_p - center);
             errorVec(0) += std::pow(r_i, 2);
-            const Eigen::Matrix<double, 1, 3> nT = planeNormal_->transpose();
+            const Eigen::Matrix<double, 1, 3> nT = normal.transpose();
             const Eigen::Matrix3d i_R_l = imu_T_lidar.rotation().matrix(), w_R_i = w_T_imu_ext.rotation().matrix();
             const gtsam::Point3 i_t_l = imu_T_lidar.translation();
             Hx.head<3>() = 2 * meanFactor * r_i * -nT * w_R_i * gtsam::skewSymmetric(i_R_l * l_p + i_t_l);
@@ -243,8 +258,8 @@ namespace mapping
     gtsam::NonlinearFactor::shared_ptr PointToPlaneFactor::clone() const
     {
         return boost::make_shared<PointToPlaneFactor>(gtsam::KeyVector(keys().begin(), keys().begin() + numPoseKeys_),
-                                                      imu_T_lidar_, lidar_points_, planeNormal_, planeCenter_,
-                                                      noiseModel(), clusterId_, dtKey_, extrinsicKey_, keyframeTwists_);
+                                                      imu_T_lidar_, lidar_points_, noiseModel(), clusterId_, dtKey_,
+                                                      extrinsicKey_, keyframeTwists_);
     }
 
     void PointToPlaneFactor::print(const std::string &s, const gtsam::KeyFormatter &keyFormatter) const
@@ -255,8 +270,6 @@ namespace mapping
             std::cout << keyFormatter(key) << " ";
         }
         std::cout << "\n\tCluster Id: " << clusterId_ << "\n"
-                  << "\tPlane normal: [" << planeNormal_->transpose() << "]\n"
-                  << "\tPlane center: [" << planeCenter_->transpose() << "]\n"
                   << "\tTotal points: " << lidar_points_.size() << "\n"
                   << "\tNoise model: ";
         adaptiveNoiseModel_->print("");

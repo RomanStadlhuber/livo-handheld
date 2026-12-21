@@ -135,8 +135,11 @@ results from the cluster center \f$ {}^{w}\bvec{c}_{k} \f$, meaning
 - {\bvec{n}_{j}}^{T} \cdot {}^{w}\bvec{c}_{k}
 \f$ -- i.e.
 \f$ d_{j} = - {\bvec{n}_{j}}^{T} \cdot {}^{w}\bvec{c}_{k} \f$,
-which at inference-time is treated as a constant and will therefore be ignored
-when computing the jacobian expressions.
+where the cluster center and the plane normal are refitted from the world points
+\f$ {}^{w}\bvec{p}_{k} \f$ at the current values on every evaluation of the factor.
+The center and the normal are therefore consistent with the linearization point.
+At the best-fit plane, the derivatives of the center and the normal cancel, so
+they are treated as constants when computing the jacobian expressions.
 
 ## Pose Jacobian
 
