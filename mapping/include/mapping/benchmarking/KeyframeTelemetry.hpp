@@ -34,6 +34,8 @@
 /// - `imu_pred_dpos` `[m]`, `imu_pred_drot` `[rad]`: distance / angle between the IMU-propagated and the optimized
 ///   pose of the current keyframe (magnitude of smoother correction)
 /// - `vel_norm` `[m/s]`, `ba_norm`, `bg_norm`: optimized velocity, accelerometer and gyroscope bias norms
+/// - `ba_x`, `ba_y`, `ba_z` `[m/s^2]`, `bg_x`, `bg_y`, `bg_z` `[rad/s]`: optimized accelerometer and gyroscope bias
+///   `B(kf)` in the IMU frame
 /// - `vel_x`, `vel_y`, `vel_z` `[m/s]`: optimized velocity `V(kf)` in the world frame
 /// - `pts_submap`: points in the keyframe submap after the voxel filter
 /// - `clusters_valid`: `numValidClusters` of `LidarFrontend::trackScanPointsToClusters` at the current keyframe,
@@ -143,6 +145,12 @@
     X(Real, vel_z)                                                                                                     \
     X(Real, ba_norm)                                                                                                   \
     X(Real, bg_norm)                                                                                                   \
+    X(Real, ba_x)                                                                                                      \
+    X(Real, ba_y)                                                                                                      \
+    X(Real, ba_z)                                                                                                      \
+    X(Real, bg_x)                                                                                                      \
+    X(Real, bg_y)                                                                                                      \
+    X(Real, bg_z)                                                                                                      \
     X(Index, pts_submap)                                                                                               \
     X(Index, clusters_valid)                                                                                           \
     X(Index, rej_knn)                                                                                                  \

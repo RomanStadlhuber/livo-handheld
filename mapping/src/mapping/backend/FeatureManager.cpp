@@ -169,7 +169,7 @@ namespace mapping
             if (itPoint != clusterPoints.end())
             {
                 // --- marginalization ---
-                if (hasClusterFactorIdx(clusterId))
+                if (singlePoseMargFactors_ && hasClusterFactorIdx(clusterId))
                 {
                     const auto &factorPtr = currentSmootherFactors[clusterFactorIdxMap_.at(clusterId)];
                     if (factorPtr)

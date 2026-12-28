@@ -46,6 +46,9 @@ namespace mapping
         double sampling_voxel_size = 2.5;          // [m], voxel size to use when supplementing new clusters
         uint32_t insert_lag = 2;                   // keyframe delay to use when inserting new clusters from keyframes
         double normal_consistency_threshold = 0.9; // [0-1], accepting new points based updated normal consistency
+        /// @brief Joint check of the whole cluster at tracking, `0`: off. A new point is accepted only if the plane
+        /// fit of all cluster points incl. the new one is valid and their RMS distance is below this value.
+        double max_joint_rms = 0.0; // [m]
     };
 
     inline void declare_config(ClusteringConfig &config)
@@ -57,12 +60,14 @@ namespace mapping
         field(config.sampling_voxel_size, "sampling_voxel_size", "m");
         field(config.insert_lag, "insert_lag", "keyframes");
         field(config.normal_consistency_threshold, "normal_consistency_threshold");
+        field(config.max_joint_rms, "max_joint_rms", "m");
         check(config.min_points, GT, 0, "min_points");
         check(config.max_plane_thickness, GT, 0.0, "max_plane_thickness");
         check(config.sampling_voxel_size, GT, 0.0, "sampling_voxel_size");
         check(config.insert_lag, GE, 0, "insert_lag");
         check(config.normal_consistency_threshold, GT, 0.0, "normal_consistency_threshold");
         check(config.normal_consistency_threshold, LT, 1.0, "normal_consistency_threshold");
+        check(config.max_joint_rms, GE, 0.0, "max_joint_rms");
     }
 
     /// @brief Config for the adaptive-gain `voxel_size` PD controller implemented in
@@ -211,6 +216,9 @@ namespace mapping
         double init_time_window = 2.0;  // [sec.]
         size_t solver_iterations = 2;
         double isam2_relinearize_threshold = 0.01; // frobenius norm for relinearization on state variables
+        /// @brief Add one prior on the leaving pose per LiDAR cluster at marginalization
+        /// (`PointToPlaneFactor::createMarginalizationFactor`).
+        bool single_pose_marginalization_factors = true;
     };
 
     inline void declare_config(BackendConfig &config)
@@ -222,6 +230,7 @@ namespace mapping
         field(config.init_time_window, "init_time_window", "s");
         field(config.solver_iterations, "solver_iterations");
         field(config.isam2_relinearize_threshold, "isam2_relinearize_threshold");
+        field(config.single_pose_marginalization_factors, "single_pose_marginalization_factors");
         check(config.sliding_window_size, GT, 0, "sliding_window_size");
         check(config.init_time_window, GT, 0.0, "init_time_window");
         check(config.solver_iterations, GT, 0, "solver_iterations");

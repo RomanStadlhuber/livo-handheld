@@ -61,8 +61,9 @@ Known problems:
 
 ## Benchmark Outputs
 
-A run dir holds `trajectory.tum`, `telemetry.csv`, `clusters.csv`, `config.yaml` (loaded config incl. defaults),
-`run.yaml` (commit, inputs, counters, exit code) and, with `--export-linear-systems`, `linear_systems/`.
+A run dir holds `trajectory.tum`, `telemetry.csv`, `config.yaml` (loaded config incl. defaults) and `run.yaml`
+(commit, inputs, counters, exit code). `--export-clusters` adds `clusters.csv` (large) and `--export-linear-systems`
+adds `linear_systems/`.
 
 ### Keyframe Telemetry
 

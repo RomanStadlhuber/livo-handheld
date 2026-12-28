@@ -174,7 +174,10 @@ namespace mapping
             knnIndices.clear();
             knnDists.clear();
             const bool clusterTooSmall = clusterPointIdxs.size() < config.lidar_frontend.clustering.min_points;
-            if (clusterTooSmall || clusterState == ClusterState::Pruned)
+            // the joint check also covers clusters below `min_points` that are not premature
+            const double maxJointRms = config.lidar_frontend.clustering.max_joint_rms;
+            if (clusterState == ClusterState::Pruned ||
+                (clusterTooSmall && (clusterState == ClusterState::Premature || maxJointRms <= 0.0)))
                 continue; // skip
             // collect all points associated with this cluster
             std::vector<Eigen::Vector3d> clusterPoints;
@@ -187,6 +190,28 @@ namespace mapping
             const auto [planeValid, planeNormal, clusterCenter, clusterPointsMat, planeThickness] =
                 planeFitCovariance(clusterPoints, config.lidar_frontend.planarity_check.planarity,
                                    config.lidar_frontend.planarity_check.linearity);
+            // --- joint check of the whole cluster, incl. the new point ---
+            if (maxJointRms > 0.0)
+            {
+                double sumSq = 0.0;
+                for (const auto &p : clusterPoints)
+                {
+                    const double r = planeNormal.dot(p - clusterCenter);
+                    sumSq += r * r;
+                }
+                // an invalid fit reports thickness 0, so check validity as well
+                if (!planeValid || !(std::sqrt(sumSq / static_cast<double>(clusterPoints.size())) < maxJointRms))
+                {
+                    featureManager.removePointFromCluster(clusterId, idxKeyframe);
+                    if (clusterState == ClusterState::Premature) // stays premature, tries again at the next keyframe
+                        continue;
+                    failTrack();
+                    featureManager.updateClusterParameters(states, clusterId, false, config);
+                    continue;
+                }
+            }
+            if (clusterTooSmall)
+                continue; // skip
             // --- new plane normal consistency check ---
             if (clusterState == ClusterState::Premature // for premature clusters, update immediately
                                                         // otherwise perform consistency check

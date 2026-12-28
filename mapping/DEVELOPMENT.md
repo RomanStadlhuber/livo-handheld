@@ -310,8 +310,8 @@ colcon build --symlink-install --packages-select mapping \
     --cmake-args -DMAPPING_BENCHMARKING=ON
 ```
 
-- Run outputs: `--output-dir <dir>` in bag mode writes `trajectory.tum`, `telemetry.csv`, `clusters.csv`, `config.yaml`
-  and `run.yaml`. `--export-linear-systems` adds `linear_systems/`.
+- Run outputs: `--output-dir <dir>` in bag mode writes `trajectory.tum`, `telemetry.csv`, `config.yaml` and `run.yaml`.
+  `--export-clusters` adds `clusters.csv` and `--export-linear-systems` adds `linear_systems/`.
 - Telemetry columns: `include/mapping/benchmarking/KeyframeTelemetry.hpp`.
 - Linear system files: `include/mapping/benchmarking/LinearSystemExport.hpp`.
 - Evaluation: `scripts/evaluate_run.py` and `scripts/analyze_linear_systems.py`, see their docstrings and `--help`.
