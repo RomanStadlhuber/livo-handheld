@@ -12,6 +12,7 @@ backend:
   isam2_relinearize_threshold: 0.01 # frobenius norm for relinearization on state variables
   single_pose_marginalization_factors: true # one prior on the leaving pose per cluster at marginalization
   lidar_chi2_threshold: 0.0 # outlier test on the squared whitened LiDAR residual, e.g. 3.841 (0 = off)
+  lidar_chi2_random_seed: 0 # control for experiments, not a method: remove as many factors at random (0 = off)
 
 imu_frontend:
   # Bosch BMI085 datasheet (rev. 1.6, https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi085-ds001.pdf), output noise density:

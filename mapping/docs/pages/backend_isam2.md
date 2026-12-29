@@ -58,6 +58,10 @@ With `lidar_chi2_threshold > 0`, each live `PointToPlaneFactor` is tested at the
 If its squared whitened residual, without the robust kernel, is above the threshold, the next `update()` call removes
 the factor. Its cluster becomes `Pruned`, so it is not built again.
 
+`lidar_chi2_random_seed > 0` is a control for experiments, not a method. The test counts the factors above the
+threshold, then removes the same number of factors, drawn at random without repetition from all live
+`PointToPlaneFactor`s. The draw depends on the seed, the keyframe index and the order of the factor indices.
+
 ### 5. Additional GN iterations
 
 ```cpp

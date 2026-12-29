@@ -112,9 +112,11 @@ namespace mapping
 
         /// @brief Outlier test of the live LiDAR factors at the current estimate, see
         /// `BackendConfig::lidar_chi2_threshold`. Sets the cluster of each outlier to `Pruned`, so that the
-        /// FeatureManager does not build its factor again.
+        /// FeatureManager does not build its factor again. With `BackendConfig::lidar_chi2_random_seed > 0`, the same
+        /// number of factors is drawn at random instead.
         /// @return The indices of the outlier factors, the caller must remove them from the smoother.
-        gtsam::FactorIndices findLidarOutliers(FeatureManager &featureManager, double threshold) const;
+        gtsam::FactorIndices findLidarOutliers(const uint32_t &idxKeyframe, FeatureManager &featureManager,
+                                               const BackendConfig &config) const;
 
     private:
         bool temporalCalibrationEnabled_{false};
