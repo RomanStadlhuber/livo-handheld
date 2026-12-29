@@ -160,8 +160,19 @@ namespace mapping
         }
         // optional outlier test on the LiDAR factors, the next update call removes the outliers
         gtsam::FactorIndices outliers;
-        if (config.backend.lidar_chi2_threshold > 0.0)
-            frontendArena_->execute([&] { outliers = findLidarOutliers(idxKeyframe, featureManager, config.backend); });
+        const std::vector<size_t> &randomRemovals = config.backend.lidar_random_removals;
+        if (!randomRemovals.empty()) // control for one experiment, replaces the test
+        {
+            const size_t count = idxKeyframe < randomRemovals.size() ? randomRemovals[idxKeyframe] : 0;
+            frontendArena_->execute(
+                [&] {
+                    outliers =
+                        drawRandomLidarFactors(idxKeyframe, featureManager, count, config.backend.lidar_random_seed);
+                });
+        }
+        else if (config.backend.lidar_chi2_threshold > 0.0)
+            frontendArena_->execute(
+                [&] { outliers = findLidarOutliers(featureManager, config.backend.lidar_chi2_threshold); });
 #ifdef MAPPING_BENCHMARKING
         lastNumOutliersRemoved_ = outliers.size();
 #endif
@@ -218,36 +229,44 @@ namespace mapping
         }
     }
 
-    gtsam::FactorIndices Smoother::findLidarOutliers(const uint32_t &idxKeyframe, FeatureManager &featureManager,
-                                                     const BackendConfig &config) const
+    gtsam::FactorIndices Smoother::findLidarOutliers(FeatureManager &featureManager, double threshold) const
     {
         const gtsam::Values estimate = smoother_.calculateEstimate();
         const gtsam::NonlinearFactorGraph &factors = smoother_.getFactors();
-        gtsam::FactorIndices liveFactors, outliers; // both in the order of the factor index
+        gtsam::FactorIndices outliers;
         for (gtsam::FactorIndex i = 0; i < factors.size(); i++)
         {
             const auto p2pFactor = boost::dynamic_pointer_cast<PointToPlaneFactor>(factors[i]);
             if (!p2pFactor)
                 continue;
-            liveFactors.push_back(i);
             // `error` is half of the squared whitened residual, without the robust kernel
-            if (2.0 * p2pFactor->evaluateErrorDiagnostic(estimate).error > config.lidar_chi2_threshold)
-                outliers.push_back(i);
-        }
-        if (config.lidar_chi2_random_seed > 0) // control: the same number of factors, drawn from all live ones
-        {
-            std::seed_seq seed{static_cast<uint32_t>(config.lidar_chi2_random_seed), idxKeyframe};
-            std::mt19937 generator(seed);
-            gtsam::FactorIndices drawn;
-            std::sample(liveFactors.begin(), liveFactors.end(), std::back_inserter(drawn), outliers.size(), generator);
-            outliers = std::move(drawn);
-        }
-        for (const gtsam::FactorIndex i : outliers)
-        {
-            const auto p2pFactor = boost::static_pointer_cast<PointToPlaneFactor>(factors[i]);
+            if (2.0 * p2pFactor->evaluateErrorDiagnostic(estimate).error <= threshold)
+                continue;
+            outliers.push_back(i);
             featureManager.clusterStates_.at(p2pFactor->clusterId_) = ClusterState::Pruned;
         }
         LOG(INFO, "removing " << outliers.size() << " LiDAR outlier factors");
         return outliers;
+    }
+
+    gtsam::FactorIndices Smoother::drawRandomLidarFactors(const uint32_t &idxKeyframe, FeatureManager &featureManager,
+                                                          size_t count, size_t seed) const
+    {
+        const gtsam::NonlinearFactorGraph &factors = smoother_.getFactors();
+        gtsam::FactorIndices liveFactors, drawn; // both in the order of the factor index
+        for (gtsam::FactorIndex i = 0; i < factors.size(); i++)
+            if (boost::dynamic_pointer_cast<PointToPlaneFactor>(factors[i]))
+                liveFactors.push_back(i);
+        std::seed_seq seedSequence{static_cast<uint32_t>(seed), idxKeyframe};
+        std::mt19937 generator(seedSequence);
+        std::sample(liveFactors.begin(), liveFactors.end(), std::back_inserter(drawn), count, generator);
+        for (const gtsam::FactorIndex i : drawn)
+        {
+            const auto p2pFactor = boost::static_pointer_cast<PointToPlaneFactor>(factors[i]);
+            featureManager.clusterStates_.at(p2pFactor->clusterId_) = ClusterState::Pruned;
+        }
+        LOG(INFO, "keyframe " << idxKeyframe << ": random LiDAR factor removal, requested " << count << ", removed "
+                              << drawn.size());
+        return drawn;
     }
 } // namespace mapping

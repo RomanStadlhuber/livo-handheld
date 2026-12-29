@@ -227,10 +227,12 @@ namespace mapping
         /// removed and its cluster pruned if its squared whitened residual (without the robust kernel) is above this
         /// value. 3.841 is the 95 % quantile of chi-square with 1 degree of freedom.
         double lidar_chi2_threshold = 0.0;
-        /// @brief Control for experiments, not a method. `0`: off. With a value above 0, the outlier test removes as
-        /// many factors as are above `lidar_chi2_threshold`, but draws them at random from all live LiDAR factors.
-        /// The draw depends only on this seed, the keyframe index and the live factors. No effect without the test.
-        size_t lidar_chi2_random_seed = 0;
+        /// @brief Control for one experiment, not a method. Empty: off. Entry `k` is the number of LiDAR factors to
+        /// remove at keyframe index `k`, drawn at random from all live ones. No entry: nothing is removed. With a list,
+        /// there is no outlier test, also with `lidar_chi2_threshold > 0`.
+        std::vector<size_t> lidar_random_removals;
+        /// @brief Seed of the draw for `lidar_random_removals`, the generator starts from it and the keyframe index.
+        size_t lidar_random_seed = 0;
     };
 
     inline void declare_config(BackendConfig &config)
@@ -244,7 +246,8 @@ namespace mapping
         field(config.isam2_relinearize_threshold, "isam2_relinearize_threshold");
         field(config.single_pose_marginalization_factors, "single_pose_marginalization_factors");
         field(config.lidar_chi2_threshold, "lidar_chi2_threshold");
-        field(config.lidar_chi2_random_seed, "lidar_chi2_random_seed");
+        field(config.lidar_random_removals, "lidar_random_removals");
+        field(config.lidar_random_seed, "lidar_random_seed");
         check(config.sliding_window_size, GT, 0, "sliding_window_size");
         check(config.init_time_window, GT, 0.0, "init_time_window");
         check(config.solver_iterations, GT, 0, "solver_iterations");
