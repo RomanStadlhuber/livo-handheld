@@ -52,7 +52,13 @@ smoother_.update(newFactors, newValues, timestamps, factorsToRemove);
 This single call inserts variables into the Bayes tree, adds/removes factors, and
 performs one Gauss-Newton iteration.
 
-### 4. Additional GN iterations
+### 4. Optional LiDAR outlier test
+
+With `lidar_chi2_threshold > 0`, each live `PointToPlaneFactor` is tested at the estimate after the primary update.
+If its squared whitened residual, without the robust kernel, is above the threshold, the next `update()` call removes
+the factor. Its cluster becomes `Pruned`, so it is not built again.
+
+### 5. Additional GN iterations
 
 ```cpp
 for (size_t i = 1; i < config.solver_iterations; i++)
@@ -63,7 +69,7 @@ Each empty `update()` call performs one additional GN step without modifying the
 graph structure. The default `solver_iterations = 2` means one substantive call
 plus one refinement pass.
 
-### 5. State extraction
+### 6. State extraction
 
 After optimization, `smoother_.calculateEstimate()` produces the refined values.
 The system updates:
@@ -141,9 +147,9 @@ For each keyframe older than `idxKeyframe - sliding_window_size`:
    information from the dropped keyframe on the remaining variables.
 
 3. **Remove keyframe from clusters** -- The oldest point association and thickness
-   history entry are removed. If a cluster drops below 3 points it becomes
-   `Pruned`; if it was `Idle` it becomes `ShiftedIdle` (needing factor
-   reconstruction).
+   history entry are removed. If a cluster drops below `min_factor_points`
+   (default 3) points it becomes `Pruned`; if it was `Idle` it becomes
+   `ShiftedIdle` (needing factor reconstruction).
 
 4. **Erase from States** -- The keyframe's submap, pose, and timestamp are
    removed (optionally archived for visualization).

@@ -11,6 +11,7 @@ backend:
   solver_iterations: 2
   isam2_relinearize_threshold: 0.01 # frobenius norm for relinearization on state variables
   single_pose_marginalization_factors: true # one prior on the leaving pose per cluster at marginalization
+  lidar_chi2_threshold: 0.0 # outlier test on the squared whitened LiDAR residual, e.g. 3.841 (0 = off)
 
 imu_frontend:
   # Bosch BMI085 datasheet (rev. 1.6, https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi085-ds001.pdf), output noise density:
@@ -58,6 +59,7 @@ lidar_frontend:
     max_plane_thickness: 0.004 # [m]^2, NOTE: needs to be squared, residuals & thickness values are too
     normal_consistency_threshold: 0.85 # [0-1], accepting new points based updated normal consistency
     max_joint_rms: 0.0 # [m], joint RMS limit of a cluster incl. the new point, needs a valid plane fit (0 = off)
+    min_factor_points: 3 # prune a cluster that marginalization leaves with fewer points (3 = plane fit minimum)
     sampling_voxel_size: 2.5 # [m], voxel size to use for cluster supplementation (0 = all)
     insert_lag: 0 # keyframe delay to use when inserting new clusters from keyframes
   keyframe:

@@ -21,7 +21,7 @@ Premature ──► Tracked ──► Idle ──► ShiftedIdle
 | Tracked | Successfully associated with the latest keyframe | Create or replace factor |
 | Idle | Not tracked in the latest keyframe, but still valid | Update plane parameters in-place |
 | ShiftedIdle | Idle, but a keyframe was marginalized from it | Replace factor with reduced key set |
-| Pruned | Fewer than 3 points remain, or validation failed | Remove factor |
+| Pruned | Marginalization leaves fewer than `min_factor_points` (default 3) points, or LiDAR outlier test failed | Remove factor |
 
 
 ## Cluster Creation

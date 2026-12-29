@@ -212,6 +212,7 @@ namespace mapping
                     row.lidar_var = makeStats(std::move(varLidar));
                     row.lidar_fac_after = countLidarFactors(smoother.getFactors());
                     row.t_update_ms = 1e3 * smoother.getLastUpdateSeconds();
+                    row.lidar_fac_chi2_removed = smoother.getLastNumOutliersRemoved();
                     std::size_t numFixed = 0, numWindow = 0, numFixedVb = 0;
                     double fixedFirst = std::numeric_limits<double>::quiet_NaN();
                     double fixedLast = fixedFirst;
