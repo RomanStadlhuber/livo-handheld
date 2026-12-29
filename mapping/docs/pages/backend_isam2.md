@@ -147,9 +147,9 @@ For each keyframe older than `idxKeyframe - sliding_window_size`:
    information from the dropped keyframe on the remaining variables.
 
 3. **Remove keyframe from clusters** -- The oldest point association and thickness
-   history entry are removed. If a cluster drops below 3 points it becomes
-   `Pruned`; if it was `Idle` it becomes `ShiftedIdle` (needing factor
-   reconstruction).
+   history entry are removed. If a cluster drops below `min_factor_points`
+   (default 3) points it becomes `Pruned`; if it was `Idle` it becomes
+   `ShiftedIdle` (needing factor reconstruction).
 
 4. **Erase from States** -- The keyframe's submap, pose, and timestamp are
    removed (optionally archived for visualization).

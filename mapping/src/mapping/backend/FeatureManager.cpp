@@ -196,10 +196,12 @@ namespace mapping
                 if (clusterPoints.size() < minFactorPoints_)
                 {
                     // NOTE: do NOT change the keys of the live factor here, since the smoother won't re-key factors
-                    clusterStates_[clusterId] = ClusterState::Pruned;
 #ifdef MAPPING_BENCHMARKING
-                    pendingKeyframeFactorStats_.numPruned++;
+                    // the outlier test or an earlier marginalization may have pruned it already
+                    if (clusterStates_[clusterId] != ClusterState::Pruned)
+                        pendingKeyframeFactorStats_.numPruned++;
 #endif
+                    clusterStates_[clusterId] = ClusterState::Pruned;
                 }
                 else if (clusterStates_[clusterId] == ClusterState::Idle ||
                          clusterStates_[clusterId] == ClusterState::Tracked)
