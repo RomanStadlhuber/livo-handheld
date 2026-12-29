@@ -134,10 +134,14 @@ namespace mapping
         /// see also: https://gtsam.org/doxygen/a03860.html
         /// The threshold is in whitened units, as the residual is whitened before the kernel is applied.
         gtsam::noiseModel::mEstimator::Base::shared_ptr kernel_{gtsam::noiseModel::mEstimator::Huber::Create(1.345)};
+        /// @brief See `BackendConfig::single_pose_marginalization_factors`.
+        bool singlePoseMargFactors_{true};
 
     public:
         /// @brief Build the robust kernel of the LiDAR factors from the config.
         void setLidarKernel(const LidarKernelConfig &config);
+        /// @brief Whether `removeKeyframeFromClusters` creates the single-pose marginalization factors.
+        void setSinglePoseMarginalizationFactors(bool enabled) { singlePoseMargFactors_ = enabled; }
         /// @brief Set optional calibration keys for temporal and extrinsic calibration.
         void setCalibrationKeys(boost::optional<gtsam::Key> dtKey, boost::optional<gtsam::Key> extrinsicKey);
         // Sensor + pose noise floor added to plane-fit variance.

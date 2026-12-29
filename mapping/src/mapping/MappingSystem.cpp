@@ -49,6 +49,7 @@ namespace mapping
         states_.setTemporalOffset(config_.extrinsics.imu_t_lidar);
         smoother_.reset(config_);
         featureManager_.setLidarKernel(config_.backend.lidar_kernel);
+        featureManager_.setSinglePoseMarginalizationFactors(config_.backend.single_pose_marginalization_factors);
         featureManager_.setCalibrationKeys(
             config_.extrinsics.temporal_calibration_enabled ? boost::optional<gtsam::Key>(T(0)) : boost::none,
             config_.extrinsics.extrinsic_calibration_enabled ? boost::optional<gtsam::Key>(E(0)) : boost::none);

@@ -547,6 +547,8 @@ struct BagOptions
     /// @brief Export the linearized system of each smoother update into `<outputDir>/linear_systems`
     /// (benchmarking builds only).
     bool exportLinearSystems = false;
+    /// @brief Write `<outputDir>/clusters.csv` (benchmarking builds only).
+    bool exportClusters = false;
     /// @brief Config path as given on the command line, recorded in the run metadata.
     std::string configPath;
 };
@@ -821,6 +823,7 @@ int runFromBag(const BagOptions &options, const mapping::MappingConfig &config)
         info.msgsLidar = stats.numLidarMsgs;
         info.scansSkipped = stats.numSkippedLidarMsgs;
         info.keyframes = stats.numKeyframes;
+        info.exportClusters = options.exportClusters;
         info.exportLinearSystems = options.exportLinearSystems;
         info.linearSystems = recorder.linearSystems;
         std::string error;
@@ -856,6 +859,9 @@ void printUsage(const char *argv0)
               << "                          (loaded config) and run.yaml into <dir>.\n"
               << "                          Fails if <dir> is not empty.\n"
               << "                          Needs a build with -DMAPPING_BENCHMARKING=ON (default: off)\n"
+              << "  --export-clusters       write one row per LiDAR factor and keyframe into <dir>/clusters.csv\n"
+              << "                          (large). Takes no value. Needs --bag and --output-dir,\n"
+              << "                          and a build with -DMAPPING_BENCHMARKING=ON (default: off)\n"
               << "  --export-linear-systems write the linearized system of each smoother update into\n"
               << "                          <dir>/linear_systems/. Takes no value. Needs --bag and --output-dir,\n"
               << "                          and a config without temporal and extrinsic calibration.\n"
@@ -880,6 +886,11 @@ int main(int argc, char **argv)
             printUsage(argv[0]);
             rclcpp::shutdown();
             return 0;
+        }
+        if (arg == "--export-clusters") // takes no value
+        {
+            bagOptions.exportClusters = true;
+            continue;
         }
         if (arg == "--export-linear-systems") // takes no value
         {
@@ -945,6 +956,23 @@ int main(int argc, char **argv)
         printUsage(argv[0]);
         rclcpp::shutdown();
         return 1;
+    }
+
+    if (bagOptions.exportClusters)
+    {
+        std::string error;
+#ifdef MAPPING_BENCHMARKING
+        if (!use_bag || bagOptions.outputDir.empty())
+            error = "--export-clusters requires --bag and --output-dir";
+#else
+        error = "--export-clusters requires a build with -DMAPPING_BENCHMARKING=ON";
+#endif
+        if (!error.empty())
+        {
+            std::cerr << "Error: " << error << std::endl;
+            rclcpp::shutdown();
+            return 1;
+        }
     }
 
     if (bagOptions.exportLinearSystems)

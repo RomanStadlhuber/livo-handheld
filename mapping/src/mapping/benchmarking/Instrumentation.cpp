@@ -134,6 +134,12 @@ namespace mapping
                     const auto bias = estimate.at<gtsam::imuBias::ConstantBias>(B(kf));
                     row.ba_norm = bias.accelerometer().norm();
                     row.bg_norm = bias.gyroscope().norm();
+                    row.ba_x = bias.accelerometer().x();
+                    row.ba_y = bias.accelerometer().y();
+                    row.ba_z = bias.accelerometer().z();
+                    row.bg_x = bias.gyroscope().x();
+                    row.bg_y = bias.gyroscope().y();
+                    row.bg_z = bias.gyroscope().z();
                 }
 
                 /// @brief Frontend and geometry columns, both from the `Tracked` clusters with a point in `kf`.
