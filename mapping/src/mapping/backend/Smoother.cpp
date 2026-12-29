@@ -32,6 +32,7 @@ namespace mapping
         lastFactorsToRemove_.clear();
         lastUpdateKeyframe_.reset();
         lastUpdateSeconds_ = std::numeric_limits<double>::quiet_NaN();
+        lastNumOutliersRemoved_ = 0;
 #endif
         temporalCalibrationEnabled_ = config.extrinsics.temporal_calibration_enabled;
         extrinsicCalibrationEnabled_ = config.extrinsics.extrinsic_calibration_enabled;
@@ -154,6 +155,14 @@ namespace mapping
                 featureManager.setClusterFactorIdxMapping(clusterId, newIdx);
             }
         }
+        // optional outlier test on the LiDAR factors, the next update call removes the outliers
+        gtsam::FactorIndices outliers;
+        if (config.backend.lidar_chi2_threshold > 0.0)
+            frontendArena_->execute(
+                [&] { outliers = findLidarOutliers(featureManager, config.backend.lidar_chi2_threshold); });
+#ifdef MAPPING_BENCHMARKING
+        lastNumOutliersRemoved_ = outliers.size();
+#endif
         /**
          * NOTE: iSAM2 update performs only one GN step,
          * multiple updates to assure convergence, see also
@@ -163,7 +172,14 @@ namespace mapping
         frontendArena_->execute(
             [&]
             {
-                for (std::size_t updateIters = 1; updateIters < config.backend.solver_iterations; updateIters++)
+                std::size_t updateIters = 1;
+                if (!outliers.empty()) // one of the remaining passes, or an extra one with a single solver iteration
+                {
+                    smoother_.update(gtsam::NonlinearFactorGraph(), gtsam::Values(),
+                                     gtsam::FixedLagSmootherKeyTimestampMap(), outliers);
+                    updateIters++;
+                }
+                for (; updateIters < config.backend.solver_iterations; updateIters++)
                     smoother_.update();
             });
         // calculate the estimate and update the shared state container
@@ -198,5 +214,25 @@ namespace mapping
             const gtsam::Pose3 world_T_imu = states.getSmootherEstimate().at(X(idxKf)).cast<gtsam::Pose3>();
             states.updateKeyframeSubmapPose(idxKf, world_T_imu);
         }
+    }
+
+    gtsam::FactorIndices Smoother::findLidarOutliers(FeatureManager &featureManager, double threshold) const
+    {
+        const gtsam::Values estimate = smoother_.calculateEstimate();
+        const gtsam::NonlinearFactorGraph &factors = smoother_.getFactors();
+        gtsam::FactorIndices outliers;
+        for (gtsam::FactorIndex i = 0; i < factors.size(); i++)
+        {
+            const auto p2pFactor = boost::dynamic_pointer_cast<PointToPlaneFactor>(factors[i]);
+            if (!p2pFactor)
+                continue;
+            // `error` is half of the squared whitened residual, without the robust kernel
+            if (2.0 * p2pFactor->evaluateErrorDiagnostic(estimate).error <= threshold)
+                continue;
+            outliers.push_back(i);
+            featureManager.clusterStates_.at(p2pFactor->clusterId_) = ClusterState::Pruned;
+        }
+        LOG(INFO, "removing " << outliers.size() << " LiDAR outlier factors");
+        return outliers;
     }
 } // namespace mapping

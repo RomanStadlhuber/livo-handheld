@@ -136,12 +136,16 @@ namespace mapping
         gtsam::noiseModel::mEstimator::Base::shared_ptr kernel_{gtsam::noiseModel::mEstimator::Huber::Create(1.345)};
         /// @brief See `BackendConfig::single_pose_marginalization_factors`.
         bool singlePoseMargFactors_{true};
+        /// @brief See `ClusteringConfig::min_factor_points`.
+        std::size_t minFactorPoints_{3};
 
     public:
         /// @brief Build the robust kernel of the LiDAR factors from the config.
         void setLidarKernel(const LidarKernelConfig &config);
         /// @brief Whether `removeKeyframeFromClusters` creates the single-pose marginalization factors.
         void setSinglePoseMarginalizationFactors(bool enabled) { singlePoseMargFactors_ = enabled; }
+        /// @brief See `ClusteringConfig::min_factor_points`.
+        void setMinFactorPoints(std::size_t minPoints) { minFactorPoints_ = minPoints; }
         /// @brief Set optional calibration keys for temporal and extrinsic calibration.
         void setCalibrationKeys(boost::optional<gtsam::Key> dtKey, boost::optional<gtsam::Key> extrinsicKey);
         // Sensor + pose noise floor added to plane-fit variance.

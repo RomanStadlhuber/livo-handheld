@@ -193,7 +193,7 @@ namespace mapping
                 }
                 removePointFromCluster(clusterId, idxKeyframe,
                                        /*firstInHistory=*/true); // remove point and thickness history entry
-                if (clusterPoints.size() < 3)                    // NOTE: 3 points as the minimum to fit a plane
+                if (clusterPoints.size() < minFactorPoints_)
                 {
                     // NOTE: do NOT change the keys of the live factor here, since the smoother won't re-key factors
                     clusterStates_[clusterId] = ClusterState::Pruned;

@@ -62,7 +62,7 @@
 ///
 /// LiDAR factor accounting of the smoother update at this keyframe. The counts satisfy
 /// `lidar_fac_after = lidar_fac_before - lidar_fac_removed + lidar_fac_readded + lidar_fac_new
-///  - lidar_fac_marg_pruned - lidar_fac_marg_lost`.
+///  - lidar_fac_marg_pruned - lidar_fac_marg_lost - lidar_fac_chi2_removed`.
 /// - `lidar_fac_before`, `lidar_fac_after`: `PointToPlaneFactor` in the smoother before the marginalization of this
 ///   keyframe and after the smoother update
 /// - `lidar_fac_removed`: factors that `createAndUpdateFactors` passes to the smoother for removal
@@ -71,8 +71,10 @@
 /// - `lidar_fac_new`: factors that `createAndUpdateFactors` creates for a cluster without a live factor
 /// - `lidar_fac_marg_pruned`, `lidar_fac_marg_lost`: factors on a marginalized keyframe that are not removed by
 ///   `createAndUpdateFactors`, so the iSAM2 marginalization absorbs them with all their keys.
-///   `_pruned`: the cluster is `Pruned` (fewer than 3 points left). `_lost`: the cluster is still alive, but has no
-///   factor after the update (e.g. `ShiftedIdle` overwritten with `Idle` by a failed track).
+///   `_pruned`: the cluster is `Pruned` (fewer than `min_factor_points` points left). `_lost`: the cluster is still
+///   alive, but has no factor after the update (e.g. `ShiftedIdle` overwritten with `Idle` by a failed track).
+/// - `lidar_fac_chi2_removed`: factors that the outlier test of the smoother update removes
+///   (`backend.lidar_chi2_threshold`, 0 when off)
 /// - `clusters_pruned`, `clusters_shifted_idle`: clusters that `removeKeyframeFromClusters` sets to `Pruned` /
 ///   `ShiftedIdle`
 /// - `t_update_ms` `[ms]`: wall time of `Smoother::updateAndOptimizeGraph` (all iSAM2 updates and the estimate)
@@ -173,6 +175,7 @@
     X(Index, lidar_fac_new)                                                                                            \
     X(Index, lidar_fac_marg_pruned)                                                                                    \
     X(Index, lidar_fac_marg_lost)                                                                                      \
+    X(Index, lidar_fac_chi2_removed)                                                                                   \
     X(Index, clusters_pruned)                                                                                          \
     X(Index, clusters_shifted_idle)                                                                                    \
     X(Index, n_fixed_kf)                                                                                               \

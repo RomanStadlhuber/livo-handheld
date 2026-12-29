@@ -100,11 +100,21 @@ namespace mapping
 
         /// @brief Wall time of the last `updateAndOptimizeGraph` call `[s]`: all iSAM2 updates and the estimate.
         double getLastUpdateSeconds() const { return lastUpdateSeconds_; }
+
+        /// @brief The number of LiDAR factors that the outlier test of the last `updateAndOptimizeGraph` call removed
+        /// (benchmark build only).
+        std::size_t getLastNumOutliersRemoved() const { return lastNumOutliersRemoved_; }
 #endif
 
     private:
         // shorthand indicator on whether to add priors before the update pass
         bool hasPriors() const { return !initialPriors_.empty(); };
+
+        /// @brief Outlier test of the live LiDAR factors at the current estimate, see
+        /// `BackendConfig::lidar_chi2_threshold`. Sets the cluster of each outlier to `Pruned`, so that the
+        /// FeatureManager does not build its factor again.
+        /// @return The indices of the outlier factors, the caller must remove them from the smoother.
+        gtsam::FactorIndices findLidarOutliers(FeatureManager &featureManager, double threshold) const;
 
     private:
         bool temporalCalibrationEnabled_{false};
@@ -128,6 +138,7 @@ namespace mapping
         gtsam::FactorIndices lastFactorsToRemove_;
         std::optional<uint32_t> lastUpdateKeyframe_;
         double lastUpdateSeconds_ = std::numeric_limits<double>::quiet_NaN();
+        std::size_t lastNumOutliersRemoved_{0};
 #endif
     };
 } // namespace mapping
