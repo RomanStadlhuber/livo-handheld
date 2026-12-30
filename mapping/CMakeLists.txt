@@ -45,6 +45,9 @@ find_package(open3d_conversions REQUIRED) # for converting to ROS PointCloud2
 find_package(config_utilities REQUIRED)
 set(TBB_DIR "/usr/lib/x86_64-linux-gnu/cmake/TBB" CACHE PATH "" FORCE)
 find_package(TBB REQUIRED CONFIG)
+# only the OpenMP runtime is linked (thread control around Open3D calls),
+# the OpenMP compile flags would also parallelize Eigen and change the results
+find_package(OpenMP REQUIRED)
 
 
 # set(CMAKE_BUILD_TYPE Release)
@@ -132,6 +135,7 @@ target_link_libraries(mapping
   gtsam
   gtsam_unstable
   TBB::tbb
+  ${OpenMP_gomp_LIBRARY}
   config_utilities::config_utilities
 )
 

@@ -2,6 +2,7 @@
 /// @ingroup frontend_scan_to_map
 #include <mapping/frontend/ScanToMapFrontend.hpp>
 #include <mapping/helpers.hpp>
+#include <mapping/SingleThread.hpp>
 #include <mapping/logging.hpp>
 
 #include <open3d/t/pipelines/registration/TransformationEstimation.h>
@@ -133,7 +134,8 @@ namespace mapping
     {
         const auto &cfg = config_.bundle_adjustment.scan_to_map_registration;
 
-        auto icpOut = runScanToMapIcp(pcdScan, world_T_imu, states);
+        auto icpOut = runOnOneThread(config_.bundle_adjustment.synchronous,
+                                     [&] { return runScanToMapIcp(pcdScan, world_T_imu, states); });
         if (!icpOut)
             return std::nullopt;
 
@@ -146,9 +148,14 @@ namespace mapping
             return std::nullopt;
         }
 
-        open3d::core::Tensor icpInformationTensor = open3d::t::pipelines::registration::GetInformationMatrix(
-            icpOut->pcdScan, *registrationCache_.pcd, cfg.max_correspondence_distances.back(),
-            icpOut->result.transformation_);
+        open3d::core::Tensor icpInformationTensor =
+            runOnOneThread(config_.bundle_adjustment.synchronous,
+                           [&]
+                           {
+                               return open3d::t::pipelines::registration::GetInformationMatrix(
+                                   icpOut->pcdScan, *registrationCache_.pcd, cfg.max_correspondence_distances.back(),
+                                   icpOut->result.transformation_);
+                           });
         const auto informationData = icpInformationTensor.ToFlatVector<double>();
         // world frame: left perturbation (omega, t) of world_T_lidar about the world origin, 1 m noise per point
         const Eigen::Matrix<double, 6, 6> icpInformationWorld =
@@ -185,7 +192,8 @@ namespace mapping
                                                                             const gtsam::NavState &world_X_imu,
                                                                             const States &states)
     {
-        auto icpOut = runScanToMapIcp(pcdScan, world_X_imu.pose(), states);
+        auto icpOut = runOnOneThread(config_.bundle_adjustment.synchronous,
+                                     [&] { return runScanToMapIcp(pcdScan, world_X_imu.pose(), states); });
         if (!icpOut)
             return std::nullopt;
 

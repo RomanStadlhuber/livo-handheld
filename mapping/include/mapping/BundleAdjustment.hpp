@@ -48,6 +48,7 @@ namespace mapping
         /// @brief Offer a newly marginalized submap to the global optimizer.
         /// @details Accepted when travel since the last accepted pose exceeds
         /// submap_min_distance OR rotation exceeds submap_min_angle.
+        /// With `synchronous`, an accepted submap also runs one optimization cycle before the call returns.
         void accumulateSubmap(uint32_t keyframeIdx, const std::shared_ptr<gtsam::Pose3> &pose,
                               const std::shared_ptr<open3d::geometry::PointCloud> &cloud);
 
@@ -85,6 +86,10 @@ namespace mapping
         };
 
         static void optimizationWorker(BundleAdjustment *self);
+
+        /// @brief Take all incoming submaps and optimize the pending ones once.
+        /// @details Called by the worker thread, or by accumulateSubmap with `synchronous`.
+        void runOptimizationCycle();
 
         /// @brief Run one PGO cycle over workingSet against k-nearest frozen references.
         /// @details Partitions workingSet in place: converged/capped submaps are frozen;

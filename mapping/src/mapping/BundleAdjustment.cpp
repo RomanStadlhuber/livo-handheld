@@ -1,6 +1,7 @@
 /// @file
 /// @ingroup bundle_adjustment
 #include <mapping/BundleAdjustment.hpp>
+#include <mapping/SingleThread.hpp>
 #include <mapping/logging.hpp>
 
 #include <thread>
@@ -32,10 +33,18 @@ namespace mapping
     {
         sem_init(&workSemaphore_, 0, 0);
 
-        const int totalCpus = static_cast<int>(std::thread::hardware_concurrency());
-        const int baCpus = std::max(1, totalCpus / 2);
-        backgroundArena_ = std::make_unique<tbb::task_arena>(baCpus, 1, tbb::task_arena::priority::low);
-        LOG(INFO, "BA arena: " << baCpus << "/" << totalCpus << " threads, low priority");
+        if (config_.bundle_adjustment.synchronous)
+        {
+            backgroundArena_ = std::make_unique<tbb::task_arena>(1);
+            LOG(INFO, "BA arena: synchronous, one thread");
+        }
+        else
+        {
+            const int totalCpus = static_cast<int>(std::thread::hardware_concurrency());
+            const int baCpus = std::max(1, totalCpus / 2);
+            backgroundArena_ = std::make_unique<tbb::task_arena>(baCpus, 1, tbb::task_arena::priority::low);
+            LOG(INFO, "BA arena: " << baCpus << "/" << totalCpus << " threads, low priority");
+        }
 
         LOG(INFO, "BundleAdjustment initialized");
     }
@@ -49,6 +58,12 @@ namespace mapping
 
     void BundleAdjustment::startOptimizationWorker()
     {
+        if (config_.bundle_adjustment.synchronous)
+        {
+            LOG(INFO, "Synchronous bundle adjustment, no optimization worker thread");
+            return;
+        }
+
         LOG(INFO, "Starting optimization worker thread");
         optimizationThread_ = std::thread(&BundleAdjustment::optimizationWorker, this);
 
@@ -63,14 +78,13 @@ namespace mapping
 
     void BundleAdjustment::stopOptimizationWorker()
     {
+        if (!optimizationThread_.joinable())
+            return;
         LOG(INFO, "Stopping optimization worker thread");
         shutdown_ = true;
         sem_post(&workSemaphore_);
-        if (optimizationThread_.joinable())
-        {
-            optimizationThread_.join();
-            LOG(INFO, "Optimization worker thread joined");
-        }
+        optimizationThread_.join();
+        LOG(INFO, "Optimization worker thread joined");
     }
 
     void BundleAdjustment::accumulateSubmap(uint32_t keyframeIdx, const std::shared_ptr<gtsam::Pose3> &pose,
@@ -97,7 +111,8 @@ namespace mapping
         // undo SLAM world transform to store in body frame, then compute normals
         std::shared_ptr<open3d::geometry::PointCloud> pcdBody = std::make_shared<open3d::geometry::PointCloud>(*cloud);
         pcdBody->Transform(pose->inverse().matrix());
-        pcdBody->EstimateNormals(open3d::geometry::KDTreeSearchParamKNN(7));
+        runOnOneThread(config_.bundle_adjustment.synchronous,
+                       [&] { pcdBody->EstimateNormals(open3d::geometry::KDTreeSearchParamKNN(7)); });
 
         PendingSubmap submap;
         submap.keyframeIdx = keyframeIdx;
@@ -113,7 +128,10 @@ namespace mapping
         }
         incomingQueue_.push(std::move(submap));
         numAcceptedSubmaps++;
-        sem_post(&workSemaphore_);
+        if (config_.bundle_adjustment.synchronous)
+            runOnOneThread(true, [&] { runOptimizationCycle(); });
+        else
+            sem_post(&workSemaphore_);
     }
 
     std::vector<std::shared_ptr<const FrozenSubmap>>
@@ -194,37 +212,42 @@ namespace mapping
 
         while (!self->shutdown_)
         {
-            // drain incoming queue into pending pool
-            PendingSubmap incoming;
-            while (self->incomingQueue_.try_pop(incoming))
-                self->pendingSubmaps_.push_back(std::move(incoming));
-
-            if (!self->pendingSubmaps_.empty())
-            {
-                // bootstrap: freeze the very first submap as the global anchor so subsequent
-                // submaps always have at least one frozen reference to align against
-                bool hasFrozen;
-                {
-                    std::lock_guard<std::mutex> lock(self->mapMutex_);
-                    hasFrozen = !self->frozenSubmaps_.empty();
-                }
-                if (!hasFrozen)
-                {
-                    LOG(INFO, "Bootstrap: freezing submap " << self->pendingSubmaps_.front().keyframeIdx
-                                                            << " as global-map anchor");
-                    self->freezeSubmap(self->pendingSubmaps_.front());
-                    self->pendingSubmaps_.erase(self->pendingSubmaps_.begin());
-                }
-
-                // guard for minimum number of active submaps in PGO to avoid adversarial optimization results
-                if (self->pendingSubmaps_.size() >= MIN_ACTIVE_SUBMAPS)
-                    self->backgroundArena_->execute([&] { self->optimizeGlobalMap(self->pendingSubmaps_); });
-            }
+            self->runOptimizationCycle();
             // let the optimization worker wait until new submaps are pending
             sem_wait(&self->workSemaphore_);
         }
 
         LOG(INFO, "Optimization worker thread shutting down");
+    }
+
+    void BundleAdjustment::runOptimizationCycle()
+    {
+        // drain incoming queue into pending pool
+        PendingSubmap incoming;
+        while (incomingQueue_.try_pop(incoming))
+            pendingSubmaps_.push_back(std::move(incoming));
+
+        if (!pendingSubmaps_.empty())
+        {
+            // bootstrap: freeze the very first submap as the global anchor so subsequent
+            // submaps always have at least one frozen reference to align against
+            bool hasFrozen;
+            {
+                std::lock_guard<std::mutex> lock(mapMutex_);
+                hasFrozen = !frozenSubmaps_.empty();
+            }
+            if (!hasFrozen)
+            {
+                LOG(INFO,
+                    "Bootstrap: freezing submap " << pendingSubmaps_.front().keyframeIdx << " as global-map anchor");
+                freezeSubmap(pendingSubmaps_.front());
+                pendingSubmaps_.erase(pendingSubmaps_.begin());
+            }
+
+            // guard for minimum number of active submaps in PGO to avoid adversarial optimization results
+            if (pendingSubmaps_.size() >= MIN_ACTIVE_SUBMAPS)
+                backgroundArena_->execute([&] { optimizeGlobalMap(pendingSubmaps_); });
+        }
     }
 
     void BundleAdjustment::optimizeGlobalMap(std::vector<PendingSubmap> &workingSet)
