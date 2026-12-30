@@ -18,6 +18,20 @@ When disabled, marginalized submaps are not collected, no scan-to-map registrati
 and tracking recovery falls back to constant-velocity extrapolation.
 Also, the node does not publish the global map (`mapping/map`), so RViz shows only the keyframe submaps.
 
+## Synchronous Mode for Benchmarks
+
+By default, the optimization runs in its own low-priority thread.
+The load of the machine then decides how many submaps one cycle takes and when a submap becomes frozen, so two runs on
+the same data can give different trajectories.
+
+With `bundle_adjustment.synchronous: true` (default `false`) there is no optimization thread:
+- [`BundleAdjustment::accumulateSubmap`](@ref BundleAdjustment::accumulateSubmap) runs one optimization cycle for each
+  accepted submap before it returns.
+- The Open3D calls of the bundle adjustment and of the scan-to-map registration run on one thread.
+  GTSAM keeps its threads.
+
+This blocks the playback while it optimizes. Use it for benchmarks, not for live operation.
+
 ## Core Idea
 
 After poses and their submap pointclouds have been marginalized from the sliding window

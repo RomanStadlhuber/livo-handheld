@@ -500,6 +500,9 @@ namespace mapping
         // run the secondary BA thread and scan-to-map registration against its global map,
         // disabled by default (i.e. when the key is absent) so that only the sliding-window odometry runs
         bool enabled = false;
+        // no BA thread: optimize in the calling thread and run the Open3D calls of BA and scan-to-map registration on
+        // one thread, for repeatable benchmarks. Blocks the playback, not for live use.
+        bool synchronous = false;
         double submap_min_distance = 5.0; // [m], min travel from last accepted submap before accepting a new one
         double submap_min_angle = 0.785;  // [rad], min rotation (~45 deg) from last accepted submap
         double icp_voxel_correpsondence_factor = 1.5;     // multiplier factor on system voxel size
@@ -518,6 +521,7 @@ namespace mapping
         using namespace config;
         name("BundleAdjustmentConfig");
         field(config.enabled, "enabled");
+        field(config.synchronous, "synchronous");
         field(config.submap_min_distance, "submap_min_distance", "m");
         field(config.submap_min_angle, "submap_min_angle", "rad");
         field(config.icp_voxel_correpsondence_factor, "icp_voxel_correpsondence_factor");
